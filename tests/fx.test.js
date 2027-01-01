@@ -44,11 +44,11 @@ function rig({ reducedMotion = false } = {}) {
 }
 
 const top = cfg.streak.tiers.at(-1);
-const on = { visible: true, running: false };
+const on = { running: false };
 
 test('reduced motion paints one still gradient and never starts a loop', () => {
   const r = rig({ reducedMotion: true });
-  for (const tier of cfg.streak.tiers) r.fx.set(tier, { visible: true, running: true });
+  for (const tier of cfg.streak.tiers) r.fx.set(tier, { running: true });
   r.fx.ignite();
   r.fire('pointerdown');
   assert.ok(!r.calls.includes('raf'), 'no frame was ever requested');
@@ -76,16 +76,14 @@ test('a minute untouched stops it, unless a timer is running', () => {
   assert.equal(r.fx.running, false);
   r.fire('pointerdown');
   assert.equal(r.fx.running, true);
-  r.fx.set(top, { visible: true, running: true });
+  r.fx.set(top, { running: true });
   r.run(61000);
   assert.equal(r.fx.running, true);
 });
 
-test('off the hero tabs, and at the cold tier, nothing runs', () => {
+test('at the cold tier nothing runs', () => {
   const r = rig();
   r.fx.set(top, on);
-  r.fx.set(top, { visible: false, running: false });
-  assert.equal(r.fx.running, false);
   r.fx.set(cfg.streak.tiers[0], on);
   assert.equal(r.fx.running, false);
 });
@@ -99,7 +97,7 @@ test('a 120Hz screen draws at most 60 frames a second, and slow frames draw less
 
   const perFrame = (step) => {
     const r = rig();
-    r.fx.set(top, { visible: true, running: true });
+    r.fx.set(top, { running: true });
     r.run(8000, step);
     r.calls.length = 0;
     r.run(2000, step);

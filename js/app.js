@@ -279,7 +279,7 @@ function paintHeader(view) {
   runningSince = view.nowCard.startedAt;
   fx.set(
     { fx: view.header.fx, color: view.header.tierColor, multiplier: view.header.multiplier },
-    { visible: heroTab, running: tab === 'now' && runningSince !== null },
+    { running: tab === 'now' && runningSince !== null },
   );
 }
 

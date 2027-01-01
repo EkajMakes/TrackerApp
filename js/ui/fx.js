@@ -63,7 +63,6 @@ export function createFx(canvas, { win = window, doc = document, onLive = () => 
   let owed = { ember: 0, flame: 0 };
   let burstAt = -Infinity;
   let touchedAt = now();
-  let onScreen = false;
   let timing = false;
 
   /* A soft disc per colour, drawn once. Gradients per particle would not hold 60fps. */
@@ -149,7 +148,7 @@ export function createFx(canvas, { win = window, doc = document, onLive = () => 
   }
 
   const mayRun = () =>
-    onScreen && recipe !== null && !reduced.matches && doc.visibilityState !== 'hidden'
+    recipe !== null && !reduced.matches && doc.visibilityState !== 'hidden'
     && (timing || now() - touchedAt < IDLE_MS);
 
   function frame(t) {
@@ -189,7 +188,7 @@ export function createFx(canvas, { win = window, doc = document, onLive = () => 
     if (reduced.matches || !recipe) {
       halt();
       particles = [];
-      if (onScreen) paintStill();
+      paintStill();
     } else if (!mayRun()) {
       halt();
     } else if (!raf) {
@@ -215,9 +214,8 @@ export function createFx(canvas, { win = window, doc = document, onLive = () => 
   }
 
   return {
-    /** `visible`: is the tier hero on this tab. `running`: is a timer going. */
-    set(tier, { visible, running }) {
-      onScreen = visible;
+    /** `running`: is a timer going. */
+    set(tier, { running }) {
       timing = running;
       multiplier = tier.multiplier;
       if (key !== tier.fx + tier.color) {

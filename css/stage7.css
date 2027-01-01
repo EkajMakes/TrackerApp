@@ -42,12 +42,11 @@
 .hero[data-fx="none"] .tier-progress { color: var(--muted); }
 
 /* The generous top is for iOS, which blurs whatever sits just under the clock. */
-.hero.is-small { min-height: 0; padding: 34px var(--pad) 2px; }
-.hero.is-small .hero-fx { display: none; }
-.hero.is-small .hero-text { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; text-shadow: none; }
+.hero.is-small { min-height: 0; padding: 34px var(--pad) 12px; }
+.hero.is-small .hero-text { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .hero.is-small .tier-name { font-size: 24px; letter-spacing: -0.02em; }
 .hero.is-small .tier-mult { margin: 0; font-size: 17px; }
-.hero.is-small .tier-progress { margin: 0; font-size: 13px; color: var(--muted); }
+.hero.is-small .tier-progress { margin: 0; font-size: 13px; }
 
 /* Both of these run only while the canvas does, so they pause with it. */
 .hero.is-live:is([data-fx="roar"], [data-fx="storm"], [data-fx="raging"]) .tier-name {

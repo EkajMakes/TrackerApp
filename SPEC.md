@@ -943,7 +943,7 @@ server sends it; iOS has no way for a PWA to schedule a local notification. This
 
 ## 10.9 The tier layer
 
-One canvas behind the tier, on Now and Today only, driven by `fx` and `color` from config:
+One canvas behind the tier, on every tab, driven by `fx` and `color` from config:
 `none · spark · ember · flicker · flames · roar · storm · raging`. It stops when the document is
 hidden, and after 60 idle seconds unless a timer is running. It is capped at 60fps and sheds
 particles when frames run long. Under `prefers-reduced-motion` it paints one static gradient in the
@@ -958,7 +958,8 @@ thumb-reachable bottom tab bar, always opening on Now. Now and Today lead with t
 screen and the main motivational surface: name, current multiplier, and the ladder line
 ("1 more day to Blaze", or "Day 12 · 1.60x · +0.02 tomorrow" on the open-ended rung). Each
 rung is tinted from its config colour and escalates in intensity — Cold is flat and unlit,
-Conflagration is a full fire. Other tabs show the tier small. Each time the app is opened or comes
+Conflagration is a full fire. Other tabs show the tier small, over the same
+animation. Each time the app is opened or comes
 back from the background the tier name types itself out (not under reduced motion), and on Now
 `config.greeting` then types beneath it in neon; leave the key out for no greeting.
 

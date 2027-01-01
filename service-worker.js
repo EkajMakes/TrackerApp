@@ -19,7 +19,7 @@
  * a stale shell is otherwise served forever, because cache-first never asks.
  * ---------------------------------------------------------------------------
  */
-const CACHE_VERSION = 12;
+const CACHE_VERSION = 13;
 
 const SHELL_CACHE = `tracker-shell-v${CACHE_VERSION}`;
 const CONFIG_CACHE = `tracker-config-v${CACHE_VERSION}`;
@@ -55,6 +55,7 @@ const SHELL = [
   './js/ui/schedule.js',
   './js/ui/history.js',
   './js/ui/info.js',
+  './icons/switch.svg',
   './icons/icon-192.png?v=3',
   './icons/icon-512.png?v=3',
   './icons/apple-touch-icon.png?v=3',

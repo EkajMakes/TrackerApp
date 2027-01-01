@@ -500,11 +500,15 @@ export function infoView(world, nowMs, cfg, { quotes = null, quotePeek = null } 
  * ------------------------------------------------------------------ */
 
 export function buildView(world, nowMs, cfg, extras = {}) {
+  const today = todayView(world, nowMs, cfg);
+  const nowCard = nowView(world, nowMs, cfg, extras.schedule);
+  // What Switch offers: everything still open today, whatever the clock says.
+  nowCard.others = [...today.tasks, ...today.custom].filter((t) => !t.settled && t.id !== nowCard.task?.id);
   return {
     now: nowMs,
     header: headerView(world, nowMs, cfg, extras.schedule),
-    nowCard: nowView(world, nowMs, cfg, extras.schedule),
-    today: todayView(world, nowMs, cfg),
+    nowCard,
+    today,
     // The schedule is config-shaped data rather than ledger state, so it is
     // passed in rather than derived from the world.
     schedule: extras.schedule

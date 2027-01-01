@@ -25,7 +25,7 @@ import {
 } from './rollover.js';
 import { buzz, celebrate, collapse, flyPoints, pop } from './ui/feel.js';
 import { createFx } from './ui/fx.js';
-import { renderHeader, renderHero, typeTier } from './ui/header.js';
+import { renderHeader, renderHero, typeHero } from './ui/header.js';
 import { renderNow, tickNow } from './ui/now.js';
 import { renderToday } from './ui/today.js';
 import { renderSchedule } from './ui/schedule.js';
@@ -115,16 +115,21 @@ function askValue(task) {
   });
 }
 
-/** Pick a label from a bonus task's pool. Resolves to a label or null. */
-function askPool(task) {
+/** Pick one of { label, sub, value }. Resolves to the value, or null. */
+function askChoice(title, choices) {
   return new Promise((resolve) => {
-    els.sheetTitle.textContent = task.label;
-    const options = task.pool.map((label) => {
+    els.sheetTitle.textContent = title;
+    const options = choices.map(({ label, sub, value }) => {
       const btn = document.createElement('button');
       btn.className = 'pool-opt';
       btn.type = 'button';
       btn.textContent = label;
-      btn.addEventListener('click', () => { closeSheet(); resolve(label); });
+      if (sub) {
+        const small = document.createElement('small');
+        small.textContent = sub;
+        btn.append(small);
+      }
+      btn.addEventListener('click', () => { closeSheet(); resolve(value); });
       return btn;
     });
     els.sheetBody.replaceChildren(...options);
@@ -299,8 +304,8 @@ async function refresh() {
 
 /** The app was just opened, or came back from the background. */
 async function greet() {
-  const view = await refresh();
-  typeTier(els.hero, view.header.tierName);
+  await refresh();
+  typeHero(els.hero);
 }
 
 /**
@@ -348,7 +353,7 @@ const actions = {
         entry.value = await askValue(task);
         if (entry.value === null) return;
       } else if (task.pool) {
-        entry.poolLabel = await askPool(task);
+        entry.poolLabel = await askChoice(task.label, task.pool.map((label) => ({ label, value: label })));
         if (entry.poolLabel === null) return;
       }
 
@@ -391,8 +396,10 @@ const actions = {
     paint(viewOf(res.world, cfg, now(), extras()));
   },
 
-  openToday() {
-    selectTab('today');
+  /** Out of order, or up late: pick anything and its clock starts. */
+  async switchTask(others) {
+    const task = await askChoice('Switch to', others.map((t) => ({ label: t.label, sub: t.step?.label, value: t })));
+    if (task) await actions.startTimer(task);
   },
 
   expandOpenTabs() {

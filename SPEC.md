@@ -926,7 +926,11 @@ matched by category *only*, because quotas have rest days: Wednesday's 07:00 wal
 `dailyCap: 2`, so its second block asks for a second session.
 
 The Start button stores a timestamp. "5 minutes in — you can stop here" appears at 5:00. Stopping
-records nothing. A sequence is started once and then advances with one button per step.
+records nothing.
+
+**Switch** is for waking late or doing things out of order. It opens a sheet of everything still open
+today, to-dos included, and picking one starts its timer at once. It works mid-timer too: the old clock
+is dropped, as free as Stop. The card itself still shows one thing. A sequence is started once and then advances with one button per step.
 
 **The transition line** sits in the pinned header on every tab: "CCNA — labs · 34 min left" or
 "Job applications starts in 12 min", refreshed every 30 seconds and on focus. It changes colour ten
@@ -956,7 +960,7 @@ screen and the main motivational surface: name, current multiplier, and the ladd
 rung is tinted from its config colour and escalates in intensity — Cold is flat and unlit,
 Conflagration is a full fire. Other tabs show the tier small. Each time the app is opened or comes
 back from the background the tier name types itself out (not under reduced motion), and on Now
-`config.greeting` sits beneath it in neon; leave the key out for no greeting.
+`config.greeting` then types beneath it in neon; leave the key out for no greeting.
 
 The page itself never scrolls: `#app` is exactly one screen tall, `.scroll` is the only scroller,
 and the tab bar is its last row rather than `position: fixed`. An installed iPhone app reports a

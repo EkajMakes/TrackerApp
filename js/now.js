@@ -8,7 +8,7 @@
 import { appDateOf, parseDate, wallToInstant, weekKeyOf, weekdayOf } from './time.js';
 import { PENALTY_TYPES, dailyTargetOf, isRostered, taskList } from './config.js';
 import { formatDuration, parseClock, scheduleForDay } from './schedule.js';
-import { completionsOfTaskInWeek, completionsOfTaskOnDay, currentStep } from './scoring.js';
+import { completionsOfTaskInWeek, completionsOfTaskOnDay, currentStep, customTask } from './scoring.js';
 
 const MIN = 60000;
 const ENDING_MS = 10 * MIN;
@@ -69,7 +69,7 @@ export function pickNow(world, schedule, nowMs, cfg) {
     ?? null;
 
   const timer = world.state.activeTimer;
-  const timed = timer && cfg.tasks[timer.taskId];
+  const timed = timer && (cfg.tasks[timer.taskId] ?? customTask(world, timer.taskId));
   if (timed) return { kind: 'running', task: timed, block: blockOf(timed), startedAt: timer.startedAt };
 
   const current = blocks.find((b) => b.state === 'current' && b.wanted);

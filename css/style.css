@@ -147,6 +147,7 @@ h2.sec:first-child { margin-top: 4px; }
 .sheet-backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.6); }
 .sheet-panel { position: relative; width: 100%; padding: 20px var(--pad) calc(20px + var(--safe-bottom));
   background: var(--surface); border-radius: 20px 20px 0 0; border-top: 1px solid var(--line); }
+.sheet-body { max-height: calc(var(--app-h) * 0.6); overflow-y: auto; overscroll-behavior: contain; }
 .sheet-title { margin: 0 0 14px; font-size: 19px; }
 .sheet-body input[type="number"] { width: 100%; min-height: var(--tap); padding: 0 14px; font-size: 22px;
   background: var(--bg); border: 1px solid var(--line); border-radius: 10px; color: var(--text); }

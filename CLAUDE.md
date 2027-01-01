@@ -68,4 +68,5 @@ starting a task or removes a decision. If it would add a decision, don't make it
 13. **Every reward fires on finishing a task** — never on opening the app, scrolling, or time
    spent in it. The tier name typing itself out and the greeting on Now are a hello on opening,
    not a reward: no points, no burst, no banner. No sound. Motion is decoration: under `prefers-reduced-motion` there is none.
-14. **The Now tab shows one card.** No list, no count, no points total on it.
+14. **The Now tab shows one card.** No list, no count, no points total on it. Choosing
+    something else happens in the Switch sheet, and only when asked for.

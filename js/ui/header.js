@@ -10,7 +10,7 @@ import { createCounter, still } from './feel.js';
 
 let counter = null;
 
-const TYPE_MS = 70;
+const TYPE_MS = 55;
 let heroKey = null;
 let typing = 0;
 
@@ -33,23 +33,27 @@ export function renderHero(hero, header, { small, greeting }) {
   if (greeting) text.append(el('div', 'greeting', greeting));
 }
 
-/** Type the tier name out, letter by letter. Called when the app is opened. */
-export function typeTier(hero, name) {
+/** Type the tier name out, then the greeting under it. Called when the app is opened. */
+export function typeHero(hero) {
   clearInterval(typing);
-  const node = hero.querySelector('.tier-name');
   if (still()) return;
+  const lines = ['.tier-name', '.greeting']
+    .map((selector) => hero.querySelector(selector))
+    .filter(Boolean)
+    .map((node) => ({ node, full: node.textContent }));
+  const show = ({ node, full }, n) =>
+    node.replaceChildren(el('span', 'tier-typed', full.slice(0, n)), el('span', 'tier-untyped', full.slice(n)));
+  for (const line of lines) show(line, 0);
   let shown = 0;
-  const step = () => {
-    if (shown > name.length) {
-      clearInterval(typing);
-      node.textContent = name;
-      return;
-    }
-    node.replaceChildren(el('span', 'tier-typed', name.slice(0, shown)), el('span', 'tier-untyped', name.slice(shown)));
+  typing = setInterval(() => {
+    const [line] = lines;
     shown += 1;
-  };
-  step();
-  typing = setInterval(step, TYPE_MS);
+    if (shown <= line.full.length) return void show(line, shown);
+    line.node.textContent = line.full;
+    lines.shift();
+    shown = 0;
+    if (!lines.length) clearInterval(typing);
+  }, TYPE_MS);
 }
 
 /** `bare` is the Now tab: one line about time, and no numbers about points. */

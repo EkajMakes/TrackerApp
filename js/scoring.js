@@ -327,7 +327,7 @@ export function completeTask(world, { taskId, timestamp, value = null, poolLabel
 
 /** Stores WHEN it started, never a count, so reload and app close cost nothing. */
 export function startTimer(world, taskId, nowMs, cfg) {
-  if (!cfg.tasks[taskId]) return { ok: false, reason: 'unknown-task', world };
+  if (!cfg.tasks[taskId] && !customTask(world, taskId)) return { ok: false, reason: 'unknown-task', world };
   const next = clone(world);
   next.state.activeTimer = { taskId, startedAt: nowMs };
   return { ok: true, world: next };
@@ -345,7 +345,7 @@ export function stopTimer(world) {
  * ------------------------------------------------------------------ */
 
 /** A to-do in the shape of a task, so completing one is not a special case. */
-function customTask(world, id) {
+export function customTask(world, id) {
   const row = (world.customTasks ?? []).find((t) => t.id === id);
   return row && { id, type: 'custom', label: row.label, points: row.points, anchor: false };
 }

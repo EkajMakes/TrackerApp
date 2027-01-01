@@ -50,9 +50,17 @@ export function renderNow(root, view, actions) {
   }
   root.append(card);
 
-  root.append(now.kind === 'running'
-    ? button('now-link', 'Stop', () => actions.stopTimer())
-    : button('now-link', 'Something else', () => actions.openToday()));
+  const row = el('div', `now-actions is-${now.kind}`);
+  if (now.kind === 'running') row.append(button('now-link', 'Stop', () => actions.stopTimer()));
+  if (now.others.length) {
+    const change = button('now-switch', null, () => actions.switchTask(now.others));
+    const icon = el('img');
+    icon.src = './icons/switch.svg';
+    icon.alt = '';
+    change.append(icon, el('span', null, 'Switch'));
+    row.append(change);
+  }
+  root.append(row);
   if (header.graceNotice) root.append(el('p', 'now-grace', header.graceNotice));
 }
 

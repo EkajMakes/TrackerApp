@@ -93,6 +93,20 @@
   display: block; margin: 10px auto 0; min-height: 44px; padding: 0 16px;
   font-size: 15px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px;
 }
+.now-actions { display: flex; justify-content: center; align-items: center; gap: 28px; margin-top: 14px; }
+.now-actions .now-link { margin: 0; }
+/* Smaller beside a running clock, so Stop and Switch both clear the tab bar. */
+.now-actions.is-running { margin-top: 4px; }
+.now-actions.is-running .now-switch { gap: 3px; padding: 4px 18px; }
+.now-actions.is-running .now-switch img { width: 30px; }
+.now-switch {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 6px 18px; font-size: 13px; font-weight: 600; color: var(--muted);
+}
+
+.now-switch img { width: 44px; filter: drop-shadow(0 0 7px rgba(255, 60, 45, 0.55)); }
+.now-switch:active img { transform: rotate(180deg); }
+.pool-opt small { display: block; font-size: 13px; color: var(--muted); }
 .now-grace { margin: 14px 4px 0; font-size: 15px; line-height: 1.5; color: var(--muted); text-align: center; }
 
 /* ---------- Today ---------- */

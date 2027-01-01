@@ -34,9 +34,9 @@ test('Now is one card, with a Start button and no count or points', () => {
   assert.equal(root.queryAll('.now-title')[0].textContent, 'Apply for Jobs');
   assert.ok(!/points|pts|\+\d/.test(root.textContent), root.textContent);
   const buttons = root.queryAll('button');
-  assert.deepEqual(buttons.map((b) => b.textContent), ['Start', 'Something else']);
+  assert.deepEqual(buttons.map((b) => b.textContent), ['Start', 'Switch']);
   buttons.forEach((b) => b.click());
-  assert.deepEqual(calls.map(([name]) => name), ['startTimer', 'openToday']);
+  assert.deepEqual(calls.map(([name]) => name), ['startTimer', 'switchTask']);
 });
 
 test('the greeting is config text on Now only, and the hero is not rebuilt by a repaint', async () => {
@@ -63,9 +63,28 @@ test('Now while running shows the clock, Done and Stop', () => {
   const { root, calls } = draw(renderNow, world, at(MON, 13, 6));
   assert.ok(!root.queryAll('.now-quiet')[0].classList.contains('is-waiting'));
   const buttons = root.queryAll('button');
-  assert.deepEqual(buttons.map((b) => b.textContent), ['Done', 'Stop']);
+  assert.deepEqual(buttons.map((b) => b.textContent), ['Done', 'Stop', 'Switch']);
   buttons.forEach((b) => b.click());
-  assert.deepEqual(calls.map(([name]) => name), ['complete', 'stopTimer']);
+  assert.deepEqual(calls.map(([name]) => name), ['complete', 'stopTimer', 'switchTask']);
+});
+
+test('Switch offers what is still open, never the current card or finished work, and times a to-do', () => {
+  let w = done(freshWorld(MON), 'gym', MON);
+  w = saveCustomTask(w, { label: 'Call the bank', points: 5 }, at(MON, 9), cfg).world;
+  const now = at(MON, 13, 30);
+  const { nowCard } = buildView(w, now, cfg, extras);
+  const ids = nowCard.others.map((t) => t.id);
+  assert.equal(nowCard.task.id, 'jobs');
+  assert.ok(ids.includes('ccna') && ids.includes('launch'));
+  assert.ok(!ids.includes('jobs') && !ids.includes('gym'));
+
+  const { id } = w.customTasks[0];
+  w = startTimer(startTimer(w, 'ccna', at(MON, 13), cfg).world, id, now, cfg).world;
+  const after = buildView(w, now + 60000, cfg, extras).nowCard;
+  assert.deepEqual([after.kind, after.title, after.timer.elapsed], ['running', 'Call the bank', '1:00']);
+  assert.ok(after.others.some((t) => t.id === 'ccna'));
+  assert.equal(w.state.balance, 25, 'switching costs nothing');
+  assert.equal(done(w, id, MON, { hour: 14 }).state.activeTimer, null);
 });
 
 test('a sequence shows its current step and not the ones after it', () => {

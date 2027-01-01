@@ -67,6 +67,7 @@ let openTabsExpanded = false;
 let runningSince = null;
 let busy = false;
 let tab = 'now';
+let greeting = null;
 let toastTimer = null;
 
 const now = () => Date.now();
@@ -274,7 +275,7 @@ function confirmReset(summary) {
 
 function paintHeader(view) {
   const heroTab = tab === 'now' || tab === 'today';
-  renderHero(els.hero, view.header, { small: !heroTab, greeting: tab === 'now' ? view.header.greeting : null });
+  renderHero(els.hero, view.header, { small: !heroTab, greeting: tab === 'now' ? greeting : null });
   renderHeader(els.header, view.header, { bare: tab === 'now' });
   runningSince = view.nowCard.startedAt;
   fx.set(
@@ -302,8 +303,20 @@ async function refresh() {
   return view;
 }
 
+/** The next one in the list, so every greeting is seen before any repeats. */
+function nextGreeting(list) {
+  if (!list?.length) return null;
+  let opens = 0;
+  try {
+    opens = Number(localStorage.getItem('opens')) || 0;
+    localStorage.setItem('opens', opens + 1);
+  } catch { /* storage blocked: the first greeting will do */ }
+  return list[opens % list.length];
+}
+
 /** The app was just opened, or came back from the background. */
 async function greet() {
+  greeting = nextGreeting(cfg.greetings);
   await refresh();
   typeHero(els.hero);
 }

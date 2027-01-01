@@ -39,20 +39,21 @@ test('Now is one card, with a Start button and no count or points', () => {
   assert.deepEqual(calls.map(([name]) => name), ['startTimer', 'switchTask']);
 });
 
-test('the greeting is config text on Now only, and the hero is not rebuilt by a repaint', async () => {
+test('the greeting sits under the tier, and the hero is not rebuilt by a repaint', async () => {
   const { renderHero } = await import('../js/ui/header.js');
   const hero = new StubElement('section');
   const text = new StubElement('div');
   hero.querySelector = () => text;
+  const [greeting] = cfg.greetings;
   const { header } = buildView(freshWorld(MON), at(MON, 9), cfg, extras);
-  renderHero(hero, header, { small: false, greeting: header.greeting });
+  renderHero(hero, header, { small: false, greeting });
   const [name] = text.children;
   assert.match(text.textContent, /^Cold1\.00x/);
-  assert.ok(text.textContent.endsWith(cfg.greeting));
-  renderHero(hero, header, { small: false, greeting: header.greeting });
+  assert.ok(text.textContent.endsWith(greeting));
+  renderHero(hero, header, { small: false, greeting });
   assert.equal(text.children[0], name, 'so typing in progress survives');
   renderHero(hero, header, { small: true, greeting: null });
-  assert.ok(!text.textContent.includes(cfg.greeting));
+  assert.ok(!text.textContent.includes(greeting));
 });
 
 test('Now while running shows the clock, Done and Stop', () => {

@@ -32,8 +32,8 @@
 .tier-typed { box-shadow: 0.07em 0 0 currentColor; }
 
 .greeting {
-  margin-top: 10px; font-size: 17px; font-weight: 600; color: #ffd6f5;
-  text-shadow: 0 0 4px #ff4fd0, 0 0 12px #ff4fd0, 0 0 26px rgba(255, 79, 208, 0.65);
+  margin-top: 10px; font-size: 17px; font-weight: 600; color: #fff;
+  text-shadow: 0 0 4px rgba(255, 255, 255, 0.9), 0 0 12px rgba(226, 238, 255, 0.8), 0 0 26px rgba(200, 222, 255, 0.6);
 }
 
 /* Cold is genuinely inert: nothing to admire. */

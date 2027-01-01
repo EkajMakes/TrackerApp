@@ -961,7 +961,8 @@ rung is tinted from its config colour and escalates in intensity — Cold is fla
 Conflagration is a full fire. Other tabs show the tier small, over the same
 animation. Each time the app is opened or comes
 back from the background the tier name types itself out (not under reduced motion), and on Now
-`config.greeting` then types beneath it in neon; leave the key out for no greeting.
+the next line of `config.greetings` then types beneath it in white neon, cycling through the whole list;
+leave the key out for no greeting. The position is an open-count in `localStorage`, not a record.
 
 The page itself never scrolls: `#app` is exactly one screen tall, `.scroll` is the only scroller,
 and the tab bar is its last row rather than `position: fixed`. An installed iPhone app reports a

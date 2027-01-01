@@ -6,13 +6,16 @@
  * this module performs no ambient I/O and stays testable under node --test.
  *
  * Every tunable value lives in config.json and is never duplicated in code
- * (CLAUDE.md rule 8). A broken economy must not boot (rule 9).
+ * (CLAUDE.md rule 10). A broken economy must not boot (rule 11).
  */
 
+import { parseClock } from './schedule.js';
 import { WEEKDAYS } from './time.js';
 
-export const TASK_TYPES = ['quota', 'daily', 'target', 'bonus', 'tracker'];
-export const PENALTY_TYPES = ['quota', 'daily'];
+export const TASK_TYPES = ['quota', 'daily', 'sequence', 'target', 'bonus', 'tracker'];
+export const PENALTY_TYPES = ['quota', 'daily', 'sequence'];
+/** The treatments ui/fx.js knows how to draw, calmest first. */
+export const FX_NAMES = ['none', 'spark', 'ember', 'flicker', 'flames', 'roar', 'storm', 'raging'];
 
 export class ConfigError extends Error {
   constructor(problems) {
@@ -67,8 +70,12 @@ export function validateConfig(raw) {
   if (WEEKDAYS.indexOf(String(raw.weekStart ?? '').slice(0, 3).toLowerCase()) === -1) {
     fail('weekStart must be a weekday name such as "monday"');
   }
-  if (typeof raw.balanceFloor !== 'number' || raw.balanceFloor > 0) {
-    fail('balanceFloor must be a number <= 0');
+  // The clamp is gone from the engine, so a number here would be a promise
+  // nothing keeps. Refuse it rather than silently ignore it.
+  if (raw.balanceFloor !== null) fail('balanceFloor must be null — the floor was removed in stage 7');
+  if (!isNonNegativeNumber(raw.penaltyRatio)) fail('penaltyRatio must be a number >= 0');
+  if (!Number.isInteger(raw.graceDaysPerWeek) || raw.graceDaysPerWeek < 0) {
+    fail('graceDaysPerWeek must be an integer >= 0');
   }
   if (!isNonNegativeNumber(raw.bonusWeeklyCap)) fail('bonusWeeklyCap must be >= 0');
   if (!Number.isInteger(raw.skipsPerWeek) || raw.skipsPerWeek < 0) {
@@ -78,9 +85,17 @@ export function validateConfig(raw) {
   if (raw.undosPerDay !== undefined && (!Number.isInteger(raw.undosPerDay) || raw.undosPerDay < 0)) {
     fail('undosPerDay must be an integer >= 0');
   }
-  if (raw.resetsAllowed !== undefined && (!Number.isInteger(raw.resetsAllowed) || raw.resetsAllowed < 0)) {
-    fail('resetsAllowed must be an integer >= 0');
+  if (raw.resetsAllowed !== null && (!Number.isInteger(raw.resetsAllowed) || raw.resetsAllowed < 0)) {
+    fail('resetsAllowed must be null (unlimited) or an integer >= 0');
   }
+
+  const custom = raw.customTasks;
+  if (!isPositiveInt(custom?.minPoints) || !isPositiveInt(custom?.maxPoints)
+    || custom.minPoints > custom.maxPoints) {
+    fail('customTasks needs integer minPoints and maxPoints, with min <= max');
+  }
+  if (!isPositiveInt(custom?.maxActive)) fail('customTasks.maxActive must be a positive integer');
+  if (custom?.penalized !== false) fail('customTasks.penalized must be false — to-dos are extra credit');
 
   // Points are a score, not currency. The shop is gone, and a stray `shop` key
   // means a config written for an older build — boot it and the economy on
@@ -107,16 +122,10 @@ export function validateConfig(raw) {
       if (typeof t.label !== 'string' || !t.label) fail(where + ' needs a label');
       if (!isNonNegativeNumber(t.points)) fail(where + ' needs numeric points >= 0');
 
-      // Rule 9: penalty must equal points for every quota and daily task.
-      if (PENALTY_TYPES.includes(t.type)) {
-        if (!isNonNegativeNumber(t.penalty)) {
-          fail(where + ' is a ' + t.type + ' task and needs a numeric penalty');
-        } else if (t.penalty !== t.points) {
-          fail(
-            where + ' has penalty ' + t.penalty + ' but points ' + t.points +
-            ' — penalty must equal points for every quota and daily task',
-          );
-        }
+      // Rule 11: the penalty is derived. Stating a different one is an error.
+      const penalty = PENALTY_TYPES.includes(t.type) ? Math.round(t.points * raw.penaltyRatio) : undefined;
+      if (penalty !== undefined && t.penalty !== undefined && t.penalty !== penalty) {
+        fail(where + ' has penalty ' + t.penalty + ' — penalty must equal round(points * penaltyRatio) = ' + penalty);
       }
       if ((t.type === 'quota' || t.type === 'target') && !isPositiveInt(t.target)) {
         fail(where + ' is a ' + t.type + ' task and needs an integer target > 0');
@@ -124,8 +133,27 @@ export function validateConfig(raw) {
       if (t.type === 'target' && !isNonNegativeNumber(t.targetBonus)) {
         fail(where + ' is a target task and needs a numeric targetBonus');
       }
-      if (t.type === 'bonus' && !isPositiveInt(t.dailyCap)) {
-        fail(where + ' is a bonus task and needs an integer dailyCap > 0');
+      if ((t.type === 'bonus' || t.dailyCap !== undefined) && !isPositiveInt(t.dailyCap)) {
+        fail(where + ' needs an integer dailyCap > 0');
+      }
+      if (t.doubleDayBonus !== undefined && !(t.type === 'quota' && isNonNegativeNumber(t.doubleDayBonus))) {
+        fail(where + ' has a doubleDayBonus, which must be a number >= 0 on a quota task');
+      }
+      if (t.type === 'sequence') {
+        const steps = Array.isArray(t.steps) ? t.steps : [];
+        if (!steps.length) fail(where + ' is a sequence and needs a non-empty steps array');
+        if (steps.some((s) => !s?.id || !s.label)) fail(where + ' has a step without an id and label');
+        if (new Set(steps.map((s) => s?.id)).size !== steps.length) fail(where + ' has duplicate step ids');
+        if (steps.some((s) => s?.capture !== undefined && s.capture !== 'number')) {
+          fail(where + ' has a step whose capture is not "number"');
+        }
+      }
+      if (t.scheduleBlock !== undefined) {
+        try {
+          parseClock(t.scheduleBlock);
+        } catch (err) {
+          fail(where + ' scheduleBlock: ' + err.message);
+        }
       }
       if (t.type === 'daily' && t.dailyTarget !== undefined && !isPositiveInt(t.dailyTarget)) {
         fail(where + ' has dailyTarget ' + t.dailyTarget + '; it must be a positive integer');
@@ -144,12 +172,13 @@ export function validateConfig(raw) {
           }
         }
       }
-      if (t.dayFlags !== undefined) {
-        if (typeof t.dayFlags !== 'object' || t.dayFlags === null) {
-          fail(where + ' dayFlags must be an object keyed by weekday');
+      for (const key of ['dayFlags', 'dayLabels']) {
+        if (t[key] === undefined) continue;
+        if (typeof t[key] !== 'object' || t[key] === null) {
+          fail(where + ' ' + key + ' must be an object keyed by weekday');
         } else {
-          for (const d of Object.keys(t.dayFlags)) {
-            if (!WEEKDAYS.includes(d)) fail(where + ' has unknown weekday "' + d + '" in dayFlags');
+          for (const d of Object.keys(t[key])) {
+            if (!WEEKDAYS.includes(d)) fail(where + ' has unknown weekday "' + d + '" in ' + key);
           }
         }
       }
@@ -158,6 +187,7 @@ export function validateConfig(raw) {
         ...t,
         id,
         anchor: t.anchor === true,
+        ...(penalty === undefined ? {} : { penalty }),
         // dailyTarget defaults to 1 when absent on a daily task.
         ...(t.type === 'daily' ? { dailyTarget: t.dailyTarget ?? 1 } : {}),
       };
@@ -181,6 +211,9 @@ export function validateConfig(raw) {
       }
       if (tier?.color !== undefined && !/^#[0-9a-fA-F]{3,8}$/.test(tier.color)) {
         fail('streak tier "' + tier?.name + '" has a color that is not a hex value');
+      }
+      if (!FX_NAMES.includes(tier?.fx)) {
+        fail('streak tier "' + tier?.name + '" needs an fx (' + FX_NAMES.join(' | ') + ')');
       }
       if (tier?.at <= prev) fail('streak.tiers must be sorted ascending by "at"');
       prev = tier?.at;
@@ -245,7 +278,7 @@ export function dayFlagOf(task, weekday) {
   return task.dayFlags?.[weekday] ?? null;
 }
 
-/** The open-ended rung above the last tier, if config defines one. */
-export function beyondTopTier(cfg) {
-  return cfg.streak?.beyondTopTier ?? null;
+/** What a task is called today: `focus` is "Film & script" on Monday. */
+export function labelOf(task, weekday) {
+  return task.dayLabels?.[weekday] ?? task.label;
 }

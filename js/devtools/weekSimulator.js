@@ -11,11 +11,11 @@
  *   node js/devtools/weekSimulator.js --week 2026-09-07 scenario.json
  *
  * A scenario is a map of weekday → task ids, with an optional repeat count and
- * an optional value for weight/tracker entries:
+ * an optional value for the weigh-in:
  *
  *   {
- *     "mon": ["jobs", "pray", "gym", { "task": "chore", "times": 3 }],
- *     "tue": ["jobs", { "task": "weight", "value": 183.2 }]
+ *     "mon": ["jobs", "gym", { "task": "chore", "times": 3 }],
+ *     "tue": ["jobs", { "task": "launch", "times": 3, "value": 183.2 }]
  *   }
  *
  * It can also be imported: `simulateWeek(scenario, cfg, { weekStart })`.
@@ -39,14 +39,15 @@ import {
 const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 
 /** The example scenario: a solid but imperfect week. */
+const LAUNCH = { task: 'launch', times: 3, value: 183 };
 export const EXAMPLE = {
-  mon: ['jobs', 'pray', 'weight', 'class', 'gym', 'study', 'stream'],
-  tue: ['jobs', 'pray', 'weight', 'gym', 'study', 'content', 'stream'],
-  wed: ['jobs', 'pray', 'weight', 'class', 'study', 'content'],
-  thu: ['jobs', 'pray', 'weight', 'class', 'gym', 'study', 'stream'],
-  fri: ['jobs', 'pray', 'weight', 'class', 'gym', 'content'],
-  sat: ['jobs', 'pray', 'weight', 'gym', 'stream', 'house', { task: 'chore', times: 2 }],
-  sun: ['jobs', 'pray', 'weight', 'study', 'content', 'volleyball', 'read'],
+  mon: [LAUNCH, 'gym', 'ccna', 'content', 'jobs', 'focus', 'stream'],
+  tue: [LAUNCH, 'gym', { task: 'ccna', times: 2 }, 'content', 'jobs', 'focus', 'stream'],
+  wed: [{ ...LAUNCH, times: 1 }, 'ccna', 'content', 'jobs', 'stream'],
+  thu: [LAUNCH, 'gym', 'ccna', 'jobs', 'focus', 'stream', 'read'],
+  fri: [LAUNCH, 'gym', 'content', 'jobs', 'focus', 'stream'],
+  sat: [LAUNCH, 'ccna', 'jobs', 'focus', { task: 'chore', times: 2 }],
+  sun: [LAUNCH, 'content', 'jobs', 'focus', 'read'],
 };
 
 const normalise = (entry) =>
@@ -109,7 +110,7 @@ export function simulateWeek(scenario, cfg, { weekStart = '2026-09-07' } = {}) {
     world,
     earned: sum(completions),
     byType: Object.fromEntries(
-      ['quota', 'daily', 'target', 'bonus', 'tracker', 'target-bonus']
+      ['quota', 'daily', 'sequence', 'target', 'bonus', 'tracker', 'target-bonus']
         .map((t) => [t, sum(byType(t))])
         .filter(([, points]) => points > 0),
     ),

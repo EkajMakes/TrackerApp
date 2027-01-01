@@ -44,6 +44,7 @@ export function formatClock(minutes) {
   return `${hour12}:${String(mins).padStart(2, '0')}${suffix}`;
 }
 
+/** 2040000 → "34 min". */
 export function formatDuration(ms) {
   const minutes = Math.max(0, Math.round(ms / MIN));
   if (minutes < 60) return `${minutes} min`;

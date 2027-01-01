@@ -28,6 +28,14 @@ export function onlyTasks(ids, mutate) {
 
 export const cfg = makeConfig();
 
+/** The shipped config has no weekly-target task, but the engine still supports one. */
+export const cfgWithTarget = makeConfig((raw) => {
+  raw.tasks.walk = { label: 'Walk', type: 'target', target: 3, points: 20, targetBonus: 40, days: 'all', anchor: true };
+});
+
+export const readJson = (name) =>
+  JSON.parse(readFileSync(new URL(`../${name}`, import.meta.url), 'utf8'));
+
 /** Instant of a wall-clock time on an app-date, in the configured zone. */
 export function at(appDate, hour = 9, minute = 0, config = cfg) {
   return wallToInstant({ ...parseDate(appDate), hour, minute }, config.dayBoundary.timezone);

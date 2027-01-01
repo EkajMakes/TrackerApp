@@ -6,41 +6,53 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Tracker">
-<meta name="theme-color" content="#2d1b3d">
+<meta name="theme-color" content="#4c3a63">
 <title>Tracker</title>
 <link rel="manifest" href="./manifest.json">
-<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
-<link rel="icon" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png?v=3">
+<link rel="icon" href="./icons/icon-192.png?v=3">
 <link rel="stylesheet" href="./css/style.css">
 <link rel="stylesheet" href="./css/stage5.css">
 <link rel="stylesheet" href="./css/stage6.css">
+<link rel="stylesheet" href="./css/stage7.css">
 </head>
 <body>
 
 <div id="boot" class="boot">Loading…</div>
 
 <div id="app" hidden>
-  <!-- Pinned at the top on every tab: balance, pending, streak tier. -->
+  <!-- Keeps scrolled content out from under the iPhone status bar. -->
+  <div class="safe-top"></div>
+
+  <!-- The tier. These nodes persist across repaints so the canvas can too. -->
+  <section id="hero" class="hero">
+    <canvas id="fx" class="hero-fx" aria-hidden="true"></canvas>
+    <div class="hero-text"></div>
+  </section>
+
+  <!-- Pinned on every tab: points, streak, allowances, and what time it is. -->
   <header id="header" class="header"></header>
 
   <main id="main" class="main">
-    <section id="view-today"    class="view"></section>
+    <section id="view-now"      class="view"></section>
+    <section id="view-today"    class="view" hidden></section>
     <section id="view-schedule" class="view" hidden></section>
-    <section id="view-failures" class="view" hidden></section>
     <section id="view-info"     class="view" hidden></section>
     <section id="view-history"  class="view" hidden></section>
+    <section id="view-open"     class="view" hidden></section>
   </main>
 
   <nav id="tabs" class="tabs">
-    <button class="tab is-active" data-tab="today"    type="button"><span class="tab-i">✓</span>Today</button>
+    <button class="tab is-active" data-tab="now"      type="button"><span class="tab-i">▶</span>Now</button>
+    <button class="tab"           data-tab="today"    type="button"><span class="tab-i">✓</span>Today</button>
     <button class="tab"           data-tab="schedule" type="button"><span class="tab-i">◷</span>Schedule</button>
-    <button class="tab"           data-tab="failures" type="button"><span class="tab-i">!</span>Failures<span class="tab-badge" id="tab-badge" hidden></span></button>
-    <button class="tab"           data-tab="info"     type="button"><span class="tab-i">☰</span>Info</button>
+    <button class="tab"           data-tab="info"     type="button"><span class="tab-i">❝</span>Info</button>
     <button class="tab"           data-tab="history"  type="button"><span class="tab-i">▤</span>History</button>
+    <button class="tab"           data-tab="open"     type="button"><span class="tab-i">◌</span>Open Tabs</button>
   </nav>
 </div>
 
-<!-- Bottom sheet: numeric entry for weight/tracker, and the chore pool picker. -->
+<!-- Bottom sheet: the weigh-in, the chore picker, the to-do editor, the reset. -->
 <div id="sheet" class="sheet" hidden>
   <div class="sheet-backdrop" data-close></div>
   <div class="sheet-panel" role="dialog" aria-modal="true">
@@ -50,18 +62,8 @@
   </div>
 </div>
 
-<!-- Full-size image viewer for the Info tab: tap to close, swipe or arrows to
-     move between images, double-tap to zoom. -->
-<div id="lightbox" class="lightbox" hidden>
-  <div class="lightbox-backdrop" data-close></div>
-  <img id="lightbox-img" class="lightbox-img" alt="">
-  <button class="lightbox-close" type="button" data-close aria-label="Close">✕</button>
-  <button class="lightbox-nav prev" type="button" data-prev aria-label="Previous">‹</button>
-  <button class="lightbox-nav next" type="button" data-next aria-label="Next">›</button>
-  <div id="lightbox-caption" class="lightbox-caption"></div>
-</div>
-
-<div id="toast" class="toast" hidden></div>
+<div id="celebrate" class="celebrate" role="status" hidden></div>
+<div id="toast" class="toast" role="status" hidden></div>
 
 <script type="module" src="./js/app.js"></script>
 </body>

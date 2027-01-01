@@ -10,7 +10,7 @@ import {
   runRollover,
   spendSkipAction,
 } from '../js/rollover.js';
-import { at, cfg, onlyTasks } from './helpers.js';
+import { at, cfg, cfgWithTarget, onlyTasks } from './helpers.js';
 
 const WEEK1 = '2026-09-07'; // a Monday
 const WEEK2 = '2026-09-14';
@@ -142,7 +142,7 @@ test('actions run rollover first, and a rejected action is a complete no-op', as
   assert.equal(rejected.reason, 'not-found');
 
   const after = await loadWorld(db);
-  for (const name of ['completions', 'failures', 'skips', 'redemptions', 'missedTargets']) {
+  for (const name of ['completions', 'failures', 'skips', 'missedTargets', 'customTasks', 'graceDays']) {
     assert.deepEqual(after[name], before[name], `${name} must be untouched by a rejected action`);
   }
   assert.equal(after.state.balance, before.state.balance);
@@ -152,7 +152,7 @@ test('actions run rollover first, and a rejected action is a complete no-op', as
 });
 
 test('spending a skip persists the resolved failure and the spent token', async () => {
-  const c = onlyTasks(['pray']);
+  const c = onlyTasks(['jobs']);
   const { db } = await freshDb(c);
   const { world } = await runRollover(db, c, at('2026-09-08', 3, 0, c));
   const target = openFailureRows(world)[0];
@@ -170,11 +170,12 @@ test('spending a skip persists the resolved failure and the spent token', async 
 });
 
 test('export dumps every store, including resolved failures and lapsed skips', async () => {
-  const { db } = await freshDb();
+  const cfg = cfgWithTarget;
+  const { db } = await freshDb(cfg);
   await completeTaskAction(db, cfg, at(WEEK1, 9), { taskId: 'gym' });
-  await completeTaskAction(db, cfg, at(WEEK1, 10), { taskId: 'weight', value: 182.4 });
+  await completeTaskAction(db, cfg, at(WEEK1, 10), { taskId: 'launch', value: 182.4 });
   await completeTaskAction(db, cfg, at(WEEK1, 11), { taskId: 'read' });
-  await completeTaskAction(db, cfg, at(WEEK1, 12), { taskId: 'stream' });
+  await completeTaskAction(db, cfg, at(WEEK1, 12), { taskId: 'walk' });
 
   // Far enough forward that a cycle of failures has expired and grants lapsed.
   const { world } = await runRollover(db, cfg, at('2026-09-24', 9));
@@ -202,14 +203,14 @@ test('export dumps every store, including resolved failures and lapsed skips', a
   assert.ok(dump.skips.some((s) => s.lapsedAt === null), 'and so are live ones');
 
   // The weight value survives the round trip, having never affected scoring.
-  const weight = dump.completions.find((c) => c.taskId === 'weight');
+  const weight = dump.completions.find((c) => c.taskId === 'launch');
   assert.equal(weight.value, 182.4);
   assert.equal(weight.unit, 'lbs');
-  assert.equal(weight.pointsAwarded, 5, 'points are for the act of recording, not the number');
+  assert.equal(weight.pointsAwarded, 6, 'points are for the act of recording, not the number');
 
   // A missed weekly target is recorded as its own thing, never as a failure.
   assert.ok(dump.missedTargets.length > 0);
-  assert.ok(dump.failures.every((f) => f.taskId !== 'stream'));
+  assert.ok(dump.failures.every((f) => f.taskId !== 'walk'));
 
   // The dump is serialisable as-is.
   assert.doesNotThrow(() => JSON.stringify(dump));

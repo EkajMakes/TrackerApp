@@ -42,21 +42,18 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 /* ---------- header: pinned on every tab ---------- */
 
 .header {
-  position: sticky; top: 0; z-index: 20;
-  padding: calc(var(--safe-top) + 10px) var(--pad) 10px;
+  position: sticky; top: var(--safe-top); z-index: 20;
+  padding: 10px var(--pad);
   background: rgba(13, 17, 23, 0.94);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--line);
 }
 .hdr-row { display: flex; align-items: baseline; gap: 10px; }
 .hdr-balance { font-size: 34px; font-weight: 700; letter-spacing: -0.02em; }
-.hdr-balance.is-negative { color: var(--bad); }
 .hdr-unit { font-size: 15px; color: var(--muted); }
 .hdr-pending { font-size: 15px; color: var(--good); }
 .hdr-pending.is-locked { color: var(--warn); }
 .hdr-sub { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 6px; font-size: 13px; color: var(--muted); }
-.hdr-tier { color: var(--accent); font-weight: 600; }
-.hdr-note { font-size: 12.5px; color: var(--warn); margin-top: 6px; }
 
 /* ---------- layout ---------- */
 
@@ -105,23 +102,6 @@ h2.sec:first-child { margin-top: 4px; }
 .notice.bad { background: rgba(240, 85, 63, 0.12); border-color: rgba(240, 85, 63, 0.4); color: #f6b9ad; }
 .notice strong { color: #fff; }
 
-/* ---------- shop ---------- */
-
-.shop-item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: var(--tap);
-  padding: 12px 14px; margin-bottom: 10px; background: var(--surface);
-  border: 1px solid var(--line); border-radius: var(--radius); text-align: left; }
-.shop-item.is-blocked { opacity: 0.5; }
-.shop-cost { font-size: 19px; font-weight: 700; white-space: nowrap; }
-.shop-cost.is-affordable { color: var(--good); }
-
-/* ---------- failure log ---------- */
-
-.fail-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 10px;
-  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
-.fail-main { flex: 1; min-width: 0; }
-.fail-label { font-size: 17px; font-weight: 600; }
-.fail-nums { margin-top: 3px; font-size: 13px; color: var(--muted); }
-.fail-cost { color: var(--bad); font-weight: 600; }
 .btn { min-height: 44px; padding: 0 16px; border-radius: 10px; background: var(--accent); color: #07121f; font-weight: 700; }
 .btn:disabled { opacity: 0.4; }
 .btn-ghost { background: transparent; border: 1px solid var(--line); color: var(--text); width: 100%; margin-top: 8px; }
@@ -154,8 +134,6 @@ h2.sec:first-child { margin-top: 4px; }
   font-size: 11px; color: var(--dim); }
 .tab-i { font-size: 17px; line-height: 1; }
 .tab.is-active { color: var(--accent); }
-.tab-badge { position: absolute; top: 6px; right: 22%; min-width: 18px; padding: 1px 5px;
-  border-radius: 999px; background: var(--bad); color: #fff; font-size: 11px; font-weight: 700; }
 
 /* ---------- sheet + toast ---------- */
 

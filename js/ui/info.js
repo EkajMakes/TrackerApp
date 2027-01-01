@@ -1,211 +1,64 @@
 /**
- * ui/info.js — the reference tab: schedule, motivation gallery, task table,
- * and a short explainer of the rules.
+ * ui/info.js — the daily quote, and the to-dos that are not on the standing list.
  *
- * Denser and more visual than Today, because nothing here is tapped in a hurry.
- * Computes nothing: the task table and the rules come from `view.info` (derived
- * in views.js from config), and the images come from assets/manifest.json,
- * which scripts/build-assets.js writes. Adding an image and re-running
- * `npm run assets` is the whole workflow — no code knows any filename.
+ * Adding and editing happen in the bottom sheet, not inline: this tab repaints
+ * on a timer, and a form drawn here would lose what was being typed.
  */
 
 import { clear, el, empty } from './dom.js';
 
-/** Assets carry real on-disk names, spaces and all; the URL must be encoded. */
-const assetUrl = (path) => `./${encodeURI(path)}`;
-
-/* ---------------- lightbox ---------------- */
-
-const lightbox = {
-  root: null,
-  img: null,
-  caption: null,
-  images: [],
-  index: 0,
-  scale: 1,
-};
-
-function renderLightbox() {
-  const asset = lightbox.images[lightbox.index];
-  if (!asset) return;
-  lightbox.img.src = assetUrl(asset.path);
-  lightbox.img.alt = asset.file;
-  lightbox.scale = 1;
-  lightbox.img.style.transform = '';
-  lightbox.caption.textContent = lightbox.images.length > 1
-    ? `${lightbox.index + 1} / ${lightbox.images.length}`
-    : '';
+function quotePiece(quote, actions) {
+  const figure = el('figure', 'quote');
+  // Long ones step down a size so the piece still fits above the fold.
+  if (quote.text.length > 130) figure.classList.add('is-long');
+  figure.append(el('blockquote', 'quote-text', quote.text));
+  const foot = el('figcaption', 'quote-by');
+  foot.append(el('span', null, quote.by));
+  const another = el('button', 'quote-next', 'Another');
+  another.type = 'button';
+  another.addEventListener('click', () => actions.anotherQuote());
+  foot.append(another);
+  figure.append(foot);
+  return figure;
 }
 
-function openLightbox(images, index) {
-  lightbox.images = images;
-  lightbox.index = index;
-  renderLightbox();
-  lightbox.root.hidden = false;
-  document.body.style.overflow = 'hidden';
+function todoRow(todo, actions) {
+  const row = el('button', 'todo');
+  row.type = 'button';
+  const main = el('div', 'tile-main');
+  main.append(el('div', 'todo-label', todo.label));
+  if (todo.note) main.append(el('div', 'tile-meta', todo.note));
+  row.append(main, el('div', 'todo-pts', todo.awarded === undefined ? `+${todo.points}` : `+${todo.awarded} · ${todo.dateLabel}`));
+  row.addEventListener('click', () => actions.editTodo(todo));
+  return row;
 }
 
-function closeLightbox() {
-  lightbox.root.hidden = true;
-  lightbox.img.removeAttribute('src');
-  document.body.style.overflow = '';
-}
-
-function step(delta) {
-  if (lightbox.images.length < 2) return;
-  lightbox.index = (lightbox.index + delta + lightbox.images.length) % lightbox.images.length;
-  renderLightbox();
-}
-
-/** Wired once, from app.js, against the markup in index.html. */
-export function initLightbox(root) {
-  lightbox.root = root;
-  lightbox.img = root.querySelector('#lightbox-img');
-  lightbox.caption = root.querySelector('#lightbox-caption');
-
-  root.addEventListener('click', (e) => {
-    if (e.target.hasAttribute('data-close')) closeLightbox();
-  });
-  root.querySelector('[data-prev]').addEventListener('click', () => step(-1));
-  root.querySelector('[data-next]').addEventListener('click', () => step(1));
-
-  // Swipe between images; a short flick, not a drag threshold you have to hunt for.
-  let startX = 0;
-  let startY = 0;
-  root.addEventListener('touchstart', (e) => {
-    startX = e.touches[0].clientX;
-    startY = e.touches[0].clientY;
-  }, { passive: true });
-  root.addEventListener('touchend', (e) => {
-    if (lightbox.scale > 1) return; // panning a zoomed image, not swiping
-    const dx = e.changedTouches[0].clientX - startX;
-    const dy = e.changedTouches[0].clientY - startY;
-    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy)) step(dx < 0 ? 1 : -1);
-  }, { passive: true });
-
-  // Double-tap to zoom, since the app viewport suppresses page pinch-zoom.
-  let lastTap = 0;
-  lightbox.img.addEventListener('click', (e) => {
-    const now = e.timeStamp;
-    if (now - lastTap < 320) {
-      lightbox.scale = lightbox.scale > 1 ? 1 : 2.5;
-      const rect = lightbox.img.getBoundingClientRect();
-      const originX = ((e.clientX - rect.left) / rect.width) * 100;
-      const originY = ((e.clientY - rect.top) / rect.height) * 100;
-      lightbox.img.style.transformOrigin = `${originX}% ${originY}%`;
-      lightbox.img.style.transform = lightbox.scale > 1 ? `scale(${lightbox.scale})` : '';
-    }
-    lastTap = now;
-  });
-
-  document.addEventListener('keydown', (e) => {
-    if (lightbox.root.hidden) return;
-    if (e.key === 'Escape') closeLightbox();
-    if (e.key === 'ArrowRight') step(1);
-    if (e.key === 'ArrowLeft') step(-1);
-  });
-}
-
-/* ---------------- sections ---------------- */
-
-function scheduleSection(images) {
-  const wrap = el('div', 'schedule');
-  images.forEach((asset, i) => {
-    const button = el('button', 'schedule-shot');
-    button.type = 'button';
-    const img = document.createElement('img');
-    img.src = assetUrl(asset.path);
-    img.alt = 'Class schedule';
-    img.decoding = 'async';
-    button.append(img);
-    button.addEventListener('click', () => openLightbox(images, i));
-    wrap.append(button);
-  });
-  return wrap;
-}
-
-function gallerySection(images) {
-  const grid = el('div', 'gallery');
-  images.forEach((asset, i) => {
-    const button = el('button', 'gallery-cell');
-    button.type = 'button';
-    const img = document.createElement('img');
-    img.src = assetUrl(asset.path);
-    img.alt = '';
-    // Below the fold by definition; decoding a dozen at once stutters the
-    // tab switch, and these are precached so laziness costs nothing offline.
-    img.loading = 'lazy';
-    img.decoding = 'async';
-    button.append(img);
-    button.addEventListener('click', () => openLightbox(images, i));
-    grid.append(button);
-  });
-  return grid;
-}
-
-/** One stat in the strip under a task's name. */
-function stat(label, value, tone) {
-  const cell = el('div', 'ref-stat');
-  const v = el('span', `ref-stat-v${tone ? ` ${tone}` : ''}`, value);
-  cell.append(v, el('span', 'ref-stat-k', label));
-  return cell;
-}
-
-/**
- * Rows, not a table. Five columns do not fit 390px, and a horizontally
- * scrolling table hides the two most useful numbers behind a gesture nobody
- * discovers — so each task gets a name line and a strip of stats beneath it.
- */
-function taskTable(info) {
-  const wrap = el('div', 'ref-list');
-
-  for (const task of info.tasks) {
-    const row = el('div', 'ref-row');
-
-    const head = el('div', 'ref-head');
-    head.append(el('span', 'ref-name', task.label));
-    if (task.anchor) head.append(el('span', 'badge anchor', 'anchor'));
-    row.append(head);
-    row.append(el('div', 'ref-days', `${task.type} · ${task.typeBlurb} · ${task.days}`));
-
-    const stats = el('div', 'ref-stats');
-    stats.append(stat('points', `+${task.points}`, 'pos'));
-    stats.append(stat('penalty', task.penalty ? `−${task.penalty}` : '—', task.penalty ? 'neg' : 'muted'));
-
-    if (task.target) {
-      const scope = task.target.scope === 'week' ? 'per week'
-        : task.target.scope === 'day' ? 'per day'
-          : 'daily cap';
-      stats.append(stat(scope, String(task.target.value)));
-    } else {
-      stats.append(stat('target', '—', 'muted'));
-    }
-
-    if (task.targetBonus) stats.append(stat('at target', `+${task.targetBonus}`, 'pos'));
-    if (task.extraEarnsPoints) stats.append(stat('past target', 'still pays', 'muted'));
-    row.append(stats);
-    wrap.append(row);
-  }
-  return wrap;
-}
-
-/* ---------------- the tab ---------------- */
-
-export function renderInfo(root, view, actions, assets) {
+export function renderInfo(root, view, actions) {
   clear(root);
-  const schedule = assets?.sections?.schedule ?? [];
-  const motivation = assets?.sections?.motivation ?? [];
+  const { info } = view;
 
-  root.append(el('h2', 'sec', 'Schedule'));
-  if (schedule.length) root.append(scheduleSection(schedule));
-  else root.append(empty('No schedule image yet. Drop one in assets/schedule/ and run npm run assets.'));
+  root.append(info.quote ? quotePiece(info.quote, actions) : empty('quotes.json could not be loaded.'));
 
-  // 0 images means the section is absent, not an empty box.
-  if (motivation.length) {
-    root.append(el('h2', 'sec', 'Motivation'));
-    root.append(gallerySection(motivation));
+  root.append(el('h2', 'sec', 'Your to-dos'));
+  if (info.active.length) {
+    for (const todo of info.active) root.append(todoRow(todo, actions));
+  } else {
+    root.append(empty('Work that isn’t on the standing list goes here. It shows up on Today.'));
+  }
+  if (info.active.length >= info.limits.maxActive) {
+    root.append(el('p', 'prose',
+      `That’s ${info.limits.maxActive}, the most you can have open at once. Finish one, or tap one to change it.`));
+  } else {
+    const add = el('button', 'btn btn-ghost', 'Add a to-do');
+    add.type = 'button';
+    add.addEventListener('click', () => actions.editTodo(null));
+    root.append(add);
   }
 
-  root.append(el('h2', 'sec', 'Every task'));
-  root.append(taskTable(view.info));
+  if (info.done.length) {
+    root.append(el('h2', 'sec', 'Done'));
+    const list = el('div', 'todo-done');
+    for (const todo of info.done) list.append(todoRow(todo, actions));
+    root.append(list);
+  }
 }

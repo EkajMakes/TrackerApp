@@ -10,16 +10,22 @@
  * and config.js and arranges the answers for display.
  */
 
-import { appDateOf, weekKeyOf, weekdayOf, parseDate, weekKeyBefore } from './time.js';
-import { scheduleView as buildScheduleView } from './schedule.js';
-import { dailyTargetOf, dayFlagOf, isRostered, taskList } from './config.js';
+import { addDays, appDateOf, daysBetween, weekKeyOf, weekdayOf, parseDate } from './time.js';
+import { formatClock, scheduleView as buildScheduleView } from './schedule.js';
+import { dailyTargetOf, dayFlagOf, isRostered, labelOf, taskList } from './config.js';
+import { pickNow, transitionView } from './now.js';
 import {
+  activeCustomTasks,
   anchoredOn,
   availableSkips,
   award,
+  awardFor,
   bonusHeadroom,
   completionsOfTaskInWeek,
   completionsOfTaskOnDay,
+  currentStep,
+  customDone,
+  graceRemaining,
   groupedFailures,
   isLive,
   nextTierFor,
@@ -29,7 +35,6 @@ import {
   undoBlockedReason,
   undosRemaining,
 } from './scoring.js';
-import { dailyTargetOf as dailyTargetFor } from './config.js';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const WEEKDAY_LABEL = {
@@ -58,7 +63,7 @@ export function humanDuration(ms) {
  * Header — pinned to every screen                                     *
  * ------------------------------------------------------------------ */
 
-export function headerView(world, nowMs, cfg) {
+export function headerView(world, nowMs, cfg, schedule = null) {
   const pending = pendingSummary(world, nowMs, cfg);
   const streak = world.state.currentStreak;
   const tier = tierFor(streak, cfg);
@@ -93,15 +98,11 @@ export function headerView(world, nowMs, cfg) {
     // nothing is spent any more.
     balance: world.state.balance,
     negative: world.state.balance < 0,
-    atFloor: world.state.balance <= cfg.balanceFloor,
-    floor: cfg.balanceFloor,
     streak,
     // The tier CURRENTLY being applied — never the one being worked toward.
     tierName: tier.name,
     tierColor: tier.color ?? null,
-    tierSlug: String(tier.name).toLowerCase().replace(/[^a-z0-9]+/g, '-'),
-    tierIndex: cfg.streak.tiers.findIndex((t) => t.name === tier.name),
-    tierCount: cfg.streak.tiers.length,
+    fx: tier.fx,
     multiplier: tier.multiplier,
     beyond: tier.beyond,
     atCap: tier.atCap,
@@ -112,7 +113,71 @@ export function headerView(world, nowMs, cfg) {
     isRecordNow: best.isRecordNow,
     behindRecordBy: best.behindRecordBy,
     skipsAvailable: availableSkips(world).length,
+    graceRemaining: graceRemaining(world, weekKeyOf(appDateOf(nowMs, cfg), cfg), cfg),
+    graceNotice: graceNotice(world, nowMs, cfg),
+    transition: transitionView(schedule, nowMs, cfg),
     pending,
+  };
+}
+
+/**
+ * "Yesterday was a miss. Your 14-day streak is intact…" — shown on the day
+ * after a grace day, until that day has an anchor of its own.
+ */
+function graceNotice(world, nowMs, cfg) {
+  const today = appDateOf(nowMs, cfg);
+  const grace = (world.graceDays ?? []).find((g) => g.appDate === addDays(today, -1));
+  if (!grace || anchoredOn(world, today, cfg)) return null;
+  const weekStart = WEEKDAY_LABEL[weekdayOf(weekKeyOf(today, cfg))];
+  const back = grace.weekKey === weekKeyOf(today, cfg)
+    ? `back ${weekStart}`
+    : 'and a new week has given you another';
+  return `Yesterday was a miss. Your ${grace.streakHeld}-day streak is intact — grace day used, ${back}.`;
+}
+
+/* ------------------------------------------------------------------ *
+ * Now                                                                 *
+ * ------------------------------------------------------------------ */
+
+/** 272000 → "4:32", 3850000 → "1:04:10". */
+export function formatElapsed(ms) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const pad = (n) => String(n).padStart(2, '0');
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  return h ? `${h}:${pad(m)}:${pad(total % 60)}` : `${m}:${pad(total % 60)}`;
+}
+
+/** The running clock, derived from the stored start every time it is asked. */
+export function timerView(startedAt, nowMs) {
+  const elapsed = nowMs - startedAt;
+  return { elapsed: formatElapsed(elapsed), canStop: elapsed >= 5 * 60000 };
+}
+
+/** The one card. */
+export function nowView(world, nowMs, cfg, schedule = null) {
+  const pick = pickNow(world, schedule, nowMs, cfg);
+  const { kind, block } = pick;
+  const task = pick.task && taskRow(world, pick.task, nowMs, cfg);
+  const kicker = {
+    running: 'In progress',
+    active: 'Right now',
+    open: 'Still open today',
+    // "3:00", not "3:00pm": the next block is never twelve hours away.
+    next: block && `Next up at ${formatClock(block.startMin).replace(/[ap]m$/, '')}`,
+    done: 'Done for today',
+  }[kind];
+  return {
+    kind,
+    kicker,
+    task,
+    title: task?.label ?? 'Everything is done',
+    blockLabel: block && block.label !== task?.label ? block.label : null,
+    timeRange: block?.timeRange ?? null,
+    remainingLabel: block?.remainingLabel ?? null,
+    color: block?.color ?? null,
+    startedAt: pick.startedAt ?? null,
+    timer: pick.startedAt ? timerView(pick.startedAt, nowMs) : null,
   };
 }
 
@@ -120,65 +185,98 @@ export function headerView(world, nowMs, cfg) {
  * Today                                                               *
  * ------------------------------------------------------------------ */
 
-export function todayView(world, nowMs, cfg) {
+/** Everything a screen needs to draw one task and act on it. */
+function taskRow(world, task, nowMs, cfg) {
   const appDate = appDateOf(nowMs, cfg);
   const weekKey = weekKeyOf(appDate, cfg);
   const weekday = weekdayOf(appDate);
   const tier = tierFor(world.state.currentStreak, cfg);
+  const todays = completionsOfTaskOnDay(world, task.id, appDate);
+  const doneToday = todays.length;
+
+  let progress = null;
+  if (task.type === 'quota' || task.type === 'target') {
+    progress = { done: completionsOfTaskInWeek(world, task.id, weekKey).length, target: task.target, scope: 'week' };
+  } else if (task.type === 'daily') {
+    progress = { done: doneToday, target: dailyTargetOf(task), scope: 'day' };
+  } else if (task.type === 'sequence') {
+    progress = { done: doneToday, target: task.steps.length, scope: 'steps' };
+  } else if (task.type === 'bonus') {
+    progress = { done: doneToday, target: task.dailyCap, scope: 'cap' };
+  }
+
+  const met = progress ? progress.done >= progress.target : false;
+  const sequence = task.type === 'sequence' ? currentStep(world, task, appDate) : null;
+  const studyAgain = task.type === 'quota' && doneToday === 1 && task.doubleDayBonus
+    ? `Study again today for +${task.doubleDayBonus}`
+    : null;
+  const next = awardFor(world, task, appDate, weekKey, cfg);
+
+  // Nothing more is wanted from this task today, so its row moves out of the way.
+  const settled = task.type === 'custom' ? customDone(world, task.id)
+    : task.type === 'quota' ? (doneToday > 0 && !studyAgain)
+      : ['daily', 'sequence', 'bonus'].includes(task.type) ? met
+        : false;
+  const latest = todays.at(-1);
+
+  return {
+    id: task.id,
+    label: labelOf(task, weekday),
+    type: task.type,
+    anchor: task.anchor,
+    points: task.points,
+    note: task.note ?? null,
+    // What this tap is worth right now, at the tier in force today. A bonus
+    // settles tonight, so its figure is the full award before the weekly cap.
+    awardNow: next.points ?? award(task.points, tier),
+    targetBonus: task.targetBonus ?? null,
+    flag: dayFlagOf(task, weekday),
+    progress,
+    met,
+    settled,
+    studyAgain,
+    overTarget: next.gateReason === 'over-target',
+    capReached: next.gateReason === 'daily-cap' || (task.type === 'bonus' && met),
+    locked: task.type === 'bonus' && cfg.bonusRequiresAnchor && !anchoredOn(world, appDate, cfg),
+    // Only the current step is ever exposed; what comes after is not a choice.
+    step: sequence && {
+      id: sequence.id,
+      label: sequence.label,
+      minutes: sequence.minutes ?? null,
+      number: task.steps.indexOf(sequence) + 1,
+      count: task.steps.length,
+    },
+    needsValue: task.unit != null || sequence?.capture === 'number',
+    unit: sequence?.unit ?? task.unit ?? null,
+    pool: task.pool ?? null,
+    // A bonus at its cap, a finished sequence and a finished to-do are refused
+    // by the engine; everything else can always be recorded again.
+    disabled: met && ['bonus', 'sequence'].includes(task.type) || (task.type === 'custom' && settled),
+    // The most recent live completion is the one an undo would take back;
+    // the control only appears while that is actually possible.
+    undoable: latest && !undoBlockedReason(world, latest, nowMs, cfg)
+      ? { id: latest.id, pointsAwarded: latest.pointsAwarded, label: labelOf(task, weekday) }
+      : null,
+  };
+}
+
+const asTask = (row) => ({ ...row, type: 'custom', anchor: false });
+
+export function todayView(world, nowMs, cfg) {
+  const appDate = appDateOf(nowMs, cfg);
+  const weekKey = weekKeyOf(appDate, cfg);
+  const weekday = weekdayOf(appDate);
   const anchored = anchoredOn(world, appDate, cfg);
   const locked = cfg.bonusRequiresAnchor && !anchored;
-
   const undosLeft = undosRemaining(world, nowMs, cfg);
 
   const tasks = taskList(cfg)
     .filter((task) => isRostered(task, weekday))
-    .map((task) => {
-      const todaysCompletions = completionsOfTaskOnDay(world, task.id, appDate);
-      const doneToday = todaysCompletions.length;
-      const doneThisWeek = completionsOfTaskInWeek(world, task.id, weekKey).length;
-
-      let progress = null;
-      if (task.type === 'quota' || task.type === 'target') {
-        progress = { done: doneThisWeek, target: task.target, scope: 'week' };
-      } else if (task.type === 'daily') {
-        progress = { done: doneToday, target: dailyTargetOf(task), scope: 'day' };
-      } else if (task.type === 'bonus') {
-        progress = { done: doneToday, target: task.dailyCap, scope: 'cap' };
-      }
-
-      const met = progress ? progress.done >= progress.target : false;
-      const capReached = task.type === 'bonus' && doneToday >= task.dailyCap;
-      const overTarget = met && (task.type === 'quota' || task.type === 'daily') && !task.extraEarnsPoints;
-
-      return {
-        id: task.id,
-        label: task.label,
-        type: task.type,
-        anchor: task.anchor,
-        points: task.points,
-        // What this tap is worth right now, at the tier in force today.
-        awardNow: task.type === 'bonus' ? award(task.points, tier) : (overTarget ? 0 : award(task.points, tier)),
-        targetBonus: task.targetBonus ?? null,
-        flag: dayFlagOf(task, weekday),
-        progress,
-        met,
-        overTarget,
-        capReached,
-        locked: task.type === 'bonus' && locked,
-        needsValue: task.unit != null,
-        unit: task.unit ?? null,
-        pool: task.pool ?? null,
-        disabled: capReached,
-        // The most recent live completion is the one an undo would take back;
-        // the control only appears while that is actually possible.
-        undoable: (() => {
-          const latest = todaysCompletions.at(-1);
-          if (!latest) return null;
-          if (undoBlockedReason(world, latest, nowMs, cfg)) return null;
-          return { id: latest.id, pointsAwarded: latest.pointsAwarded, label: task.label };
-        })(),
-      };
-    });
+    .map((task) => taskRow(world, task, nowMs, cfg));
+  // Still active, or finished today (so a misclick can be undone from here).
+  const custom = (world.customTasks ?? [])
+    .filter((t) => !customDone(world, t.id) || completionsOfTaskOnDay(world, t.id, appDate).length)
+    .map((t) => taskRow(world, asTask(t), nowMs, cfg));
 
   return {
     appDate,
@@ -187,6 +285,7 @@ export function todayView(world, nowMs, cfg) {
     anchored,
     locked,
     tasks,
+    custom,
     pending: pendingSummary(world, nowMs, cfg),
     bonusHeadroom: bonusHeadroom(world, weekKey, cfg),
     bonusWeeklyCap: cfg.bonusWeeklyCap,
@@ -196,18 +295,19 @@ export function todayView(world, nowMs, cfg) {
 }
 
 /* ------------------------------------------------------------------ *
- * Failure log                                                         *
+ * Open Tabs — things left undone, not verdicts                        *
  * ------------------------------------------------------------------ */
 
-export function failureView(world, nowMs, cfg) {
-  const currentWeek = weekKeyOf(appDateOf(nowMs, cfg), cfg);
+export const OPEN_TABS_SHOWN = 3;
+
+export function openTabsView(world, cfg) {
+  const groups = groupedFailures(world); // already highest refund first
   return {
-    groups: groupedFailures(world),
+    shown: groups.slice(0, OPEN_TABS_SHOWN),
+    more: groups.slice(OPEN_TABS_SHOWN),
     skipsAvailable: availableSkips(world).length,
-    // Missed weekly targets are shown apart: not failures, not redeemable.
-    missedTargets: world.missedTargets
-      .filter((m) => m.weekKey >= weekKeyBefore(currentWeek))
-      .map((m) => ({ ...m, weekLabel: shortDate(m.weekKey) })),
+    skipsPerWeek: cfg.skipsPerWeek,
+    refreshDay: WEEKDAY_LABEL[cfg.weekStart.slice(0, 3).toLowerCase()],
   };
 }
 
@@ -306,7 +406,8 @@ export function historyView(world, nowMs, cfg, meta = null) {
   const balance = {
     points: series,
     current: world.state.balance, // the state row stays authoritative
-    floor: cfg.balanceFloor,
+    // The one place this total is ever stated.
+    owed: groupedFailures(world).reduce((sum, g) => sum + g.totalActual, 0),
     ...seriesBounds(series.map((p) => p.balance)),
   };
 
@@ -320,8 +421,8 @@ export function historyView(world, nowMs, cfg, meta = null) {
   const resetsUsed = meta?.resetsUsed ?? 0;
   const reset = {
     resetsUsed,
-    resetsAllowed: cfg.resetsAllowed ?? 0,
-    resetsRemaining: Math.max(0, (cfg.resetsAllowed ?? 0) - resetsUsed),
+    unlimited: cfg.resetsAllowed === null,
+    resetsRemaining: Math.max(0, (cfg.resetsAllowed ?? Infinity) - resetsUsed),
     lastResetLabel: meta?.lastResetAt ? shortDate(appDateOf(meta.lastResetAt, cfg)) : null,
     completions: world.completions.length,
     live: liveOnly.length,
@@ -360,46 +461,37 @@ export function recordsView(world, cfg) {
 }
 
 /* ------------------------------------------------------------------ *
- * Info — a reference tab, read wholly from config                     *
+ * Info — the daily quote and the to-do editor                         *
  * ------------------------------------------------------------------ */
 
-const TYPE_BLURB = {
-  quota: 'weekly target, penalised per unit short',
-  daily: 'due every day, penalised if missed',
-  target: 'weekly target, bonus if met, never penalised',
-  bonus: 'extra points, capped daily and weekly, never penalised',
-  tracker: 'records a value, never penalised',
-};
-
 /**
- * The task table and the rules explainer. Every number here comes from
- * config.json, so a retune is reflected without touching a line of code.
+ * The quote for an app-day. Counting days since a fixed date means the same
+ * quote all day, a different one tomorrow, and the whole list before a repeat.
+ * `peek` is the "another" control: it steps ahead for now and changes nothing
+ * about tomorrow.
  */
-export function infoView(cfg) {
-  const tasks = taskList(cfg).map((task) => ({
-    id: task.id,
-    label: task.label,
-    type: task.type,
-    typeBlurb: TYPE_BLURB[task.type] ?? task.type,
-    points: task.points,
-    penalty: task.penalty ?? null,
-    target:
-      task.type === 'quota' || task.type === 'target'
-        ? { value: task.target, scope: 'week' }
-        : task.type === 'daily'
-          ? { value: dailyTargetFor(task), scope: 'day' }
-          : task.type === 'bonus'
-            ? { value: task.dailyCap, scope: 'cap' }
-            : null,
-    targetBonus: task.targetBonus ?? null,
-    anchor: task.anchor === true,
-    days: task.days === 'all' ? 'every day' : task.days.join(' · '),
-    extraEarnsPoints: task.extraEarnsPoints === true,
-  }));
+export function quoteFor(quotes, appDate, peek = 0) {
+  if (!quotes?.length) return null;
+  return quotes[(daysBetween('1970-01-01', appDate) + peek) % quotes.length];
+}
 
-  // The points explainer is gone: Info is the schedule, the gallery and the
-  // task reference, nothing more.
-  return { tasks };
+export function infoView(world, nowMs, cfg, { quotes = null, quotePeek = null } = {}) {
+  const appDate = appDateOf(nowMs, cfg);
+  const earned = new Map(world.completions.filter(isLive).map((c) => [c.taskId, c]));
+  return {
+    appDate,
+    quote: quoteFor(quotes, appDate, quotePeek?.appDate === appDate ? quotePeek.steps : 0),
+    active: activeCustomTasks(world),
+    // What each one actually paid, read off its completion and not its row.
+    done: (world.customTasks ?? [])
+      .filter((t) => earned.has(t.id))
+      .map((t) => ({ ...t, completion: earned.get(t.id) }))
+      .sort((a, b) => b.completion.timestamp - a.completion.timestamp)
+      .map(({ completion, ...t }) => ({
+        ...t, awarded: completion.pointsAwarded, dateLabel: shortDate(completion.appDate),
+      })),
+    limits: cfg.customTasks,
+  };
 }
 
 /* ------------------------------------------------------------------ *
@@ -409,15 +501,16 @@ export function infoView(cfg) {
 export function buildView(world, nowMs, cfg, extras = {}) {
   return {
     now: nowMs,
-    header: headerView(world, nowMs, cfg),
+    header: headerView(world, nowMs, cfg, extras.schedule),
+    nowCard: nowView(world, nowMs, cfg, extras.schedule),
     today: todayView(world, nowMs, cfg),
     // The schedule is config-shaped data rather than ledger state, so it is
     // passed in rather than derived from the world.
     schedule: extras.schedule
       ? buildScheduleView(extras.schedule, nowMs, cfg, extras.scheduleOffset ?? 0)
       : null,
-    failures: failureView(world, nowMs, cfg),
-    info: infoView(cfg),
+    openTabs: openTabsView(world, cfg),
+    info: infoView(world, nowMs, cfg, extras),
     history: historyView(world, nowMs, cfg, extras.meta ?? null),
   };
 }

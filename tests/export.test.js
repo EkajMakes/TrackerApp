@@ -13,7 +13,7 @@ import {
   spendSkipAction,
   undoAction,
 } from '../js/rollover.js';
-import { at, cfg } from './helpers.js';
+import { at, cfgWithTarget as cfg } from './helpers.js';
 
 const WEEK1 = '2026-09-07';
 
@@ -30,10 +30,10 @@ async function loadedTracker(name) {
 
   for (const [i, d] of ['2026-08-24', '2026-08-25', '2026-08-26', '2026-08-27'].entries()) {
     await go(d, 7, 'jobs');
-    await go(d, 8, 'weight', { value: 185 - i * 0.4 });
+    await go(d, 8, 'launch', { value: 185 - i * 0.4 });
     await go(d, 17, 'gym');
-    await go(d, 19, 'study');
-    await go(d, 20, 'stream');
+    await go(d, 19, 'ccna');
+    await go(d, 20, 'walk');
     if (i === 0) await go(d, 21, 'read');
   }
   await go('2026-08-29', 14, 'chore', { poolLabel: 'Dishes' });
@@ -64,7 +64,7 @@ test('the export contains every store, with nothing pruned by state', async () =
   // ...and a still-pending bonus is exported as pending, not as a zero.
   assert.ok(dump.completions.some((c) => c.taskType === 'bonus'));
   // ...and the weight value round-trips as a value.
-  assert.equal(dump.completions.find((c) => c.taskId === 'weight').value, 185);
+  assert.equal(dump.completions.find((c) => c.taskId === 'launch').value, 185);
 
   // Failures in all three states.
   assert.ok(dump.failures.some((f) => f.resolvedAt === null), 'open');
@@ -169,7 +169,7 @@ test('import refuses a schema-version mismatch outright', async () => {
   });
   const fresh = await openDatabase(factory, name);
 
-  for (const version of [1, 3, undefined]) {
+  for (const version of [1, 2, undefined]) {
     const wrong = { ...dump, schemaVersion: version };
     const err = await importTracker(fresh, wrong).then(() => null, (e) => e);
     assert.ok(err instanceof ImportRefused, `version ${version} should be refused`);
@@ -283,42 +283,3 @@ test('the export includes voided completions', async () => {
   assert.equal(dump.completions.length, 3, 'every tap ever made is present');
 });
 
-/* ------------------------------------------------------------------ *
- * Start fresh                                                         *
- * ------------------------------------------------------------------ */
-
-test('erasing drops the database and re-seeds a clean world', { skip: 'replaced by tests/reset.test.js' }, async () => {
-  const factory = new IDBFactory();
-  const name = 'reset-cycle';
-  const { db } = await openTracker(factory, cfg, at('2026-09-07', 7), { name });
-
-  await completeTaskAction(db, cfg, at('2026-09-07', 9), { taskId: 'jobs' });
-  await completeTaskAction(db, cfg, at('2026-09-07', 10), { taskId: 'gym' });
-  const { world: lived } = await runRollover(db, cfg, at('2026-09-12', 9));
-  assert.ok(lived.completions.length > 0);
-  assert.ok(lived.failures.length > 0, 'a week of misses to erase');
-  db.close();
-
-  // The wipe, exactly as the app performs it: the whole database, at the call
-  // site — not a delete path inside db.js.
-  await new Promise((resolve, reject) => {
-    const req = factory.deleteDatabase(name);
-    req.onsuccess = resolve; req.onerror = reject; req.onblocked = resolve;
-  });
-
-  const { db: fresh, world } = await openTracker(factory, cfg, at('2026-09-12', 10), { name });
-  assert.equal(world.completions.length, 0, 'nothing survives the wipe');
-  assert.equal(world.failures.length, 0);
-  assert.equal(world.redemptions.length, 0);
-  assert.equal(world.state.balance, 0, 'the balance starts over at zero');
-  assert.equal(world.state.currentStreak, 0);
-  assert.equal(world.skips.length, cfg.skipsPerWeek, 'a fresh week of skips is granted');
-
-  // And the re-seeded database is fully usable, not a husk.
-  const res = await completeTaskAction(fresh, cfg, at('2026-09-12', 11), { taskId: 'gym' });
-  assert.equal(res.ok, true);
-  assert.equal(res.completion.pointsAwarded, cfg.tasks.gym.points, 'no tier carried over');
-
-  const settled = await runRollover(fresh, cfg, at('2026-09-13', 9));
-  assert.equal(settled.world.state.lastSettledAppDate, '2026-09-12', 'settlement resumes from today');
-});

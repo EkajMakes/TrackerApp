@@ -29,15 +29,15 @@ const failuresFor = (world, taskId) =>
  * ------------------------------------------------------------------ */
 
 test('config: the shipped config.json is valid and defaults dailyTarget to 1', () => {
-  assert.equal(cfg.tasks.pray.dailyTarget, 1);
+  assert.equal(makeConfig((raw) => { delete raw.tasks.jobs.dailyTarget; }).tasks.jobs.dailyTarget, 1);
   assert.equal(cfg.tasks.gym.anchor, true);
-  assert.equal(cfg.tasks.pray.anchor, false);
+  assert.equal(cfg.tasks.launch.anchor, false);
 });
 
-test('config: penalty !== points on a quota or daily task refuses to boot', () => {
+test('config: a stated penalty that is not round(points * penaltyRatio) refuses to boot', () => {
   assert.throws(
     () => makeConfig((raw) => { raw.tasks.gym.penalty = 10; }),
-    (err) => err instanceof ConfigError && /penalty must equal points/.test(err.message),
+    (err) => err instanceof ConfigError && /penalty must equal round\(points \* penaltyRatio\) = 13/.test(err.message),
   );
   assert.throws(
     () => makeConfig((raw) => { raw.tasks.jobs.penalty = 1; }),
@@ -65,7 +65,7 @@ test('quota shortfall at week close is tagged redeemThroughWeekKey = W+1', () =>
     assert.equal(f.incurredWeekKey, WEEK1);
     assert.equal(f.redeemThroughWeekKey, WEEK2, 'lives through the whole following week');
     assert.equal(f.resolvedAt, null);
-    assert.equal(f.penalty, 15);
+    assert.equal(f.penalty, 13);
   }
   // Keyed on the week, not on the Sunday that happened to close it.
   assert.deepEqual(gym.map((f) => f.id), ['fail:gym:2026-09-07:0', 'fail:gym:2026-09-07:1']);
@@ -73,7 +73,6 @@ test('quota shortfall at week close is tagged redeemThroughWeekKey = W+1', () =>
 
 test('Monday-morning regression: the failure log is non-empty, open and redeemable', () => {
   let w = freshWorld(WEEK1);
-  w.state.balance = 500; // a real user with points banked, so the floor is not in play
   w = done(w, 'gym', '2026-09-08', { hour: 10 });
   w = rollover(w, mondayMorning(WEEK2), cfg);
 
@@ -87,8 +86,8 @@ test('Monday-morning regression: the failure log is non-empty, open and redeemab
   const res = spendSkip(w, gym[0].id, mondayMorning(WEEK2) + 60000);
 
   assert.equal(res.ok, true, 'the entry must be redeemable on Monday morning');
-  assert.equal(res.refunded, 15);
-  assert.equal(res.world.state.balance, balanceBefore + 15);
+  assert.equal(res.refunded, 13);
+  assert.equal(res.world.state.balance, balanceBefore + 13);
   assert.equal(
     res.world.skips.filter((s) => s.spentAt === null && s.lapsedAt === null).length,
     skipsBefore - 1,
@@ -115,12 +114,12 @@ test('a Sunday daily miss survives its own week boundary', () => {
 });
 
 test('daily misses are written per dailyTarget shortfall', () => {
-  const c = onlyTasks(['pray'], (raw) => { raw.tasks.pray.dailyTarget = 3; });
+  const c = onlyTasks(['jobs'], (raw) => { raw.tasks.jobs.dailyTarget = 3; });
   let w = freshWorld(WEEK1, c);
-  w = done(w, 'pray', WEEK1, { hour: 9, config: c });
-  w = done(w, 'pray', WEEK1, { hour: 12, config: c });
+  w = done(w, 'jobs', WEEK1, { hour: 9, config: c });
+  w = done(w, 'jobs', WEEK1, { hour: 12, config: c });
   const earned = w.state.balance;
-  assert.equal(earned, 20, 'points are awarded per completion up to dailyTarget');
+  assert.equal(earned, 40, 'points are awarded per completion up to dailyTarget');
 
   w = rollover(w, at('2026-09-08', 3, 0, c), c);
   const day1 = w.failures.filter((f) => f.incurredAppDate === WEEK1);
@@ -128,15 +127,15 @@ test('daily misses are written per dailyTarget shortfall', () => {
   assert.equal(w.state.balance, earned - 10);
 
   // A fourth completion beyond dailyTarget records but pays nothing.
-  const extra = completeTask(w, { taskId: 'pray', timestamp: at('2026-09-08', 9, 0, c) }, c);
+  const extra = completeTask(w, { taskId: 'jobs', timestamp: at('2026-09-08', 9, 0, c) }, c);
   const again = completeTask(
-    extra.world, { taskId: 'pray', timestamp: at('2026-09-08', 10, 0, c) }, c,
+    extra.world, { taskId: 'jobs', timestamp: at('2026-09-08', 10, 0, c) }, c,
   );
   const third = completeTask(
-    again.world, { taskId: 'pray', timestamp: at('2026-09-08', 11, 0, c) }, c,
+    again.world, { taskId: 'jobs', timestamp: at('2026-09-08', 11, 0, c) }, c,
   );
   const fourth = completeTask(
-    third.world, { taskId: 'pray', timestamp: at('2026-09-08', 12, 0, c) }, c,
+    third.world, { taskId: 'jobs', timestamp: at('2026-09-08', 12, 0, c) }, c,
   );
   assert.equal(fourth.completion.pointsAwarded, 0);
   assert.equal(fourth.completion.gateReason, 'over-target');
@@ -146,32 +145,31 @@ test('daily misses are written per dailyTarget shortfall', () => {
  * Skips: refunds and the guard                                        *
  * ------------------------------------------------------------------ */
 
-test('a skip refunds actualDeduction, not the configured penalty', () => {
-  const c = onlyTasks(['pray']);
+test('there is no floor: points go below -1000 and a skip refunds the whole penalty', () => {
+  const c = onlyTasks(['jobs']);
   let w = freshWorld(WEEK1, c);
-  // One 10-point miss above the floor, whatever the floor is retuned to.
-  w.state.balance = c.balanceFloor + 10;
+  w.state.balance = -995;
   w = rollover(w, at('2026-09-09', 3, 0, c), c); // two days missed
 
-  const [first, second] = w.failures;
-  assert.equal(first.penalty, 10);
-  assert.equal(first.actualDeduction, 10, 'the first miss really cost 10');
-  assert.equal(second.penalty, 10);
-  assert.equal(second.actualDeduction, 0, 'the floor absorbed the second one entirely');
-  assert.equal(w.state.balance, c.balanceFloor);
+  assert.deepEqual(w.failures.map((f) => [f.penalty, f.actualDeduction]), [[10, 10], [10, 10]]);
+  assert.equal(w.state.balance, -1015, 'nothing clamps');
 
-  const clamped = spendSkip(w, second.id, at('2026-09-09', 9, 0, c));
-  assert.equal(clamped.ok, true);
-  assert.equal(clamped.refunded, 0, 'refunding the config penalty here would mint free points');
-  assert.equal(clamped.world.state.balance, c.balanceFloor);
+  const res = spendSkip(w, w.failures[1].id, at('2026-09-09', 9, 0, c));
+  assert.equal(res.refunded, 10);
+  assert.equal(res.world.state.balance, -1005);
+});
 
-  const real = spendSkip(clamped.world, first.id, at('2026-09-09', 10, 0, c));
-  assert.equal(real.refunded, 10);
-  assert.equal(real.world.state.balance, c.balanceFloor + 10);
+test('a row clamped by the old floor still refunds only what it cost', () => {
+  const c = onlyTasks(['jobs']);
+  let w = rollover(freshWorld(WEEK1, c), at('2026-09-08', 3, 0, c), c);
+  w = { ...w, failures: [{ ...w.failures[0], actualDeduction: 0 }] };
+  const res = spendSkip(w, w.failures[0].id, at('2026-09-08', 9, 0, c));
+  assert.equal(res.refunded, 0, 'refunding the config penalty here would mint free points');
+  assert.equal(res.world.state.balance, w.state.balance);
 });
 
 test('the skip guard rejects a resolved or expired failure as a complete no-op', () => {
-  const c = onlyTasks(['pray']);
+  const c = onlyTasks(['jobs']);
   let w = freshWorld(WEEK1, c);
   w = rollover(w, at('2026-09-08', 3, 0, c), c);
   const target = w.failures[0];
@@ -278,7 +276,7 @@ test('pending is gate-aware', () => {
   assert.equal(view.headroom, c.bonusWeeklyCap);
 
   // Pending is never folded into the balance.
-  assert.equal(w.state.balance, 15, 'only the anchor task has banked points');
+  assert.equal(w.state.balance, 20, 'only the anchor task has banked points');
 });
 
 /* ------------------------------------------------------------------ *
@@ -286,18 +284,18 @@ test('pending is gate-aware', () => {
  * ------------------------------------------------------------------ */
 
 test('failures group on (taskId, penalty, actualDeduction) and sort by refund value', () => {
-  const c = onlyTasks(['pray']);
+  const c = onlyTasks(['jobs']);
   let w = freshWorld(WEEK1, c);
-  w.state.balance = c.balanceFloor + 10; // the floor will clamp the second miss to 0
   w = rollover(w, at('2026-09-10', 3, 0, c), c); // three days missed
+  // The last two as an older version's floor would have left them.
+  w = { ...w, failures: w.failures.map((f, i) => (i === 0 ? f : { ...f, actualDeduction: 0 })) };
 
   const groups = groupedFailures(w);
   assert.equal(groups.length, 2, 'a clamped entry is not interchangeable with a full-price one');
   assert.deepEqual(
     groups.map((g) => [g.taskId, g.penalty, g.actualDeduction, g.count]),
-    [['pray', 10, 10, 1], ['pray', 10, 0, 2]],
+    [['jobs', 10, 10, 1], ['jobs', 10, 0, 2]],
   );
-  assert.equal(groups[0].actualDeduction, 10, 'sorted by what a skip actually returns');
   assert.equal(groups[1].totalPenalty, 20, 'the display penalty is still shown');
   assert.equal(groups[1].totalActual, 0);
 
@@ -326,8 +324,8 @@ test('the multiplier uses the day-start tier and is never applied retroactively'
 
   const paid = w.completions.filter((x) => x.taskId === 'jobs').map((x) => x.pointsAwarded);
   // Streak at each day's START: 0,1,2,3,4 → Cold, Spark, Embers, Blaze, Burning
-  // → 1.00, 1.05, 1.10, 1.15, 1.20 against 15 points.
-  assert.deepEqual(paid, [15, 16, 17, 17, 18]);
+  // → 1.00, 1.05, 1.10, 1.15, 1.20 against 20 points.
+  assert.deepEqual(paid, [20, 21, 22, 23, 24]);
   assert.equal(w.state.currentStreak, 5);
   assert.equal(tierFor(w.state.currentStreak, c).name, 'Inferno');
 
@@ -338,14 +336,14 @@ test('the multiplier uses the day-start tier and is never applied retroactively'
 });
 
 test('a day with no anchor completion resets the streak', () => {
-  const c = onlyTasks(['jobs', 'pray']);
+  const c = onlyTasks(['jobs', 'read'], (raw) => { raw.graceDaysPerWeek = 0; });
   let w = freshWorld(WEEK1, c);
   w = done(w, 'jobs', WEEK1, { hour: 10, config: c });
   w = rollover(w, at('2026-09-08', 3, 0, c), c);
   assert.equal(w.state.currentStreak, 1);
 
-  // pray is not an anchor: a day whose only completion is praying breaks it.
-  w = done(w, 'pray', '2026-09-08', { hour: 10, config: c });
+  // read is not an anchor: a day whose only completion is reading breaks it.
+  w = done(w, 'read', '2026-09-08', { hour: 10, config: c });
   w = rollover(w, at('2026-09-09', 3, 0, c), c);
   assert.equal(w.state.currentStreak, 0);
 });
@@ -382,7 +380,7 @@ test('idempotency: settling the same state twice is byte-identical', () => {
   assert.equal(read[0].pointsAwarded, 8);
   assert.equal(
     once.completions.reduce((sum, c) => sum + (c.pointsAwarded ?? 0), 0),
-    15 + 15 + 8,
+    25 + 20 + 8,
     'gym + jobs at tap, read once at day close',
   );
 });
@@ -455,7 +453,7 @@ test('multi-week catch-up settles each week independently', () => {
 });
 
 test('rollover across a DST transition settles each app-day exactly once', () => {
-  const c = onlyTasks(['pray']);
+  const c = onlyTasks(['jobs']);
   const spring = rollover(freshWorld('2026-03-06', c), at('2026-03-10', 9, 0, c), c);
   assert.deepEqual(
     spring.failures.map((f) => f.incurredAppDate),

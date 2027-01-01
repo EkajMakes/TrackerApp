@@ -24,7 +24,7 @@ test('undo refunds exactly pointsAwarded and never more', () => {
   w = done(w, 'gym', WEEK1, { hour: 10, config: c });
   const completion = w.completions.at(-1);
   const awarded = completion.pointsAwarded;
-  assert.equal(awarded, 15);
+  assert.equal(awarded, 25);
   assert.equal(w.state.balance, before + awarded);
 
   const res = undoCompletion(w, completion.id, at(WEEK1, 11, 0, c), c);
@@ -143,12 +143,12 @@ test('the undo allowance resets at the day boundary', () => {
 });
 
 test('voided completions are excluded from quota, daily, anchor and streak', () => {
-  const c = onlyTasks(['gym', 'jobs', 'pray']);
+  const c = onlyTasks(['gym', 'jobs', 'read'], (raw) => { raw.graceDaysPerWeek = 0; });
   let w = freshWorld(WEEK1, c);
   w = done(w, 'gym', WEEK1, { hour: 9, config: c });
   w = done(w, 'gym', WEEK1, { hour: 10, config: c });
   w = done(w, 'jobs', WEEK1, { hour: 11, config: c });
-  w = done(w, 'pray', WEEK1, { hour: 12, config: c });
+  w = done(w, 'read', WEEK1, { hour: 12, config: c });
 
   assert.equal(completionsOfTaskInWeek(w, 'gym', WEEK1).length, 2);
   assert.equal(completionsOfTaskOnDay(w, 'jobs', WEEK1).length, 1);
@@ -165,7 +165,7 @@ test('voided completions are excluded from quota, daily, anchor and streak', () 
   // gym is an anchor too, so the day is still anchored by the surviving one.
   assert.equal(anchoredOn(w, WEEK1, c), true, 'one anchor left is still an anchor');
 
-  // Void the last anchor as well; pray is not one, so the day is now unanchored.
+  // Void the last anchor as well; read is not one, so the day is now unanchored.
   w = undoCompletion(w, gymTwo.id, at(WEEK1, 14, 0, c), c).world;
   assert.equal(completionsOfTaskInWeek(w, 'gym', WEEK1).length, 0);
   assert.equal(anchoredOn(w, WEEK1, c), false, 'anchor status drops with the last one');

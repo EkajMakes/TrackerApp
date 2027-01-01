@@ -1,113 +1,959 @@
 {
-  "_comment": "Daily time blocks for the Schedule tab. Times are wall-clock HH:MM; hours past midnight use 24+ (24:30 = 12:30am). Edit freely — the app reads this at runtime.",
+  "_comment": "Time blocks for the Schedule tab and the Right Now card. HH:MM wall clock; 24+ for past midnight. The day is identical except the 3-6pm focus. Gym rest: Wed + Sun. CCNA rest: Sun. No stream Sun.",
   "categories": {
-    "fixed":   { "label": "Class",        "color": "#6b5dd3" },
-    "gym":     { "label": "Gym",          "color": "#d97b28" },
-    "school":  { "label": "Coursework",   "color": "#1d8a80" },
-    "cert":    { "label": "CCNA",         "color": "#c9483a" },
-    "content": { "label": "Content",      "color": "#c23b7e" },
-    "career":  { "label": "Jobs",         "color": "#4a8f3c" },
-    "life":    { "label": "Life",         "color": "#9aa3b2" }
+    "launch": {
+      "label": "Ritual",
+      "color": "#0d9488"
+    },
+    "gym": {
+      "label": "Gym",
+      "color": "#0891b2"
+    },
+    "ccna": {
+      "label": "CCNA",
+      "color": "#c2410c"
+    },
+    "jobs": {
+      "label": "Jobs",
+      "color": "#15803d"
+    },
+    "content": {
+      "label": "Content",
+      "color": "#be185d"
+    },
+    "stream": {
+      "label": "Stream",
+      "color": "#7c3aed"
+    },
+    "life": {
+      "label": "Life",
+      "color": "#8992a1"
+    }
   },
   "days": {
     "mon": [
-      ["07:30","08:00","Wake · weigh-in · pray","life",""],
-      ["08:00","09:30","Gym","gym",""],
-      ["09:30","10:15","Shower · breakfast","life",""],
-      ["10:15","12:15","Coursework","school",""],
-      ["12:15","13:00","Lunch","life",""],
-      ["13:00","15:00","CCNA study","cert","Theory + notes"],
-      ["15:00","15:15","Break","life",""],
-      ["15:15","18:00","Coursework","school",""],
-      ["18:30","19:00","Drive to campus","life",""],
-      ["19:00","21:45","MKT-4360","fixed","JSOM 1.117"],
-      ["23:30","24:30","Apply for jobs","career",""],
-      ["24:30","25:30","Wind down","life",""]
+      [
+        "06:45",
+        "07:00",
+        "Wake \u00b7 weigh in \u00b7 water",
+        "life",
+        ""
+      ],
+      [
+        "07:00",
+        "08:30",
+        "Gym",
+        "gym",
+        "Non-negotiable"
+      ],
+      [
+        "08:30",
+        "09:00",
+        "Shower \u00b7 change",
+        "life",
+        ""
+      ],
+      [
+        "09:00",
+        "09:20",
+        "Meditation \u00b7 prayer",
+        "launch",
+        ""
+      ],
+      [
+        "09:20",
+        "09:45",
+        "Breakfast",
+        "life",
+        ""
+      ],
+      [
+        "09:45",
+        "11:00",
+        "CCNA \u2014 theory",
+        "ccna",
+        "Sharpest hours"
+      ],
+      [
+        "11:00",
+        "11:15",
+        "Break \u2014 move, no screen",
+        "life",
+        ""
+      ],
+      [
+        "11:15",
+        "12:15",
+        "CCNA \u2014 labs",
+        "ccna",
+        "Packet Tracer"
+      ],
+      [
+        "12:15",
+        "12:45",
+        "Lunch",
+        "life",
+        ""
+      ],
+      [
+        "12:45",
+        "13:00",
+        "Post video \u00b7 reply to comments",
+        "content",
+        ""
+      ],
+      [
+        "13:00",
+        "14:30",
+        "Job applications",
+        "jobs",
+        "Daytime = replies"
+      ],
+      [
+        "14:30",
+        "15:00",
+        "Break \u2014 get outside",
+        "life",
+        ""
+      ],
+      [
+        "15:00",
+        "18:00",
+        "Film & script",
+        "content",
+        "Batch-record and write the week's scripts"
+      ],
+      [
+        "18:00",
+        "18:45",
+        "Dinner",
+        "life",
+        ""
+      ],
+      [
+        "18:45",
+        "19:00",
+        "Stream setup",
+        "stream",
+        ""
+      ],
+      [
+        "19:00",
+        "21:00",
+        "Stream",
+        "stream",
+        ""
+      ],
+      [
+        "21:00",
+        "22:00",
+        "Open \u2014 decompress",
+        "life",
+        "Unscheduled by design"
+      ],
+      [
+        "22:00",
+        "22:45",
+        "Wind down \u2014 screens off",
+        "life",
+        ""
+      ],
+      [
+        "22:45",
+        "23:00",
+        "Lights out",
+        "life",
+        ""
+      ]
     ],
     "tue": [
-      ["07:30","08:00","Wake · weigh-in · pray","life",""],
-      ["08:00","09:30","Gym","gym",""],
-      ["09:30","10:15","Shower · breakfast","life",""],
-      ["10:15","12:15","CCNA study","cert","Theory + notes"],
-      ["12:15","13:00","Lunch","life",""],
-      ["13:00","16:00","Coursework","school",""],
-      ["16:00","17:30","Job outreach · follow-ups","career","Daytime = replies"],
-      ["17:30","18:00","Dinner","life",""],
-      ["18:00","19:00","Stream prep · post clip","content",""],
-      ["19:00","21:00","Stream — prime night","content","Twitch + TikTok"],
-      ["21:15","22:45","Edit video","content",""],
-      ["23:30","24:30","Apply for jobs","career",""],
-      ["24:30","25:30","Wind down","life",""]
+      [
+        "06:45",
+        "07:00",
+        "Wake \u00b7 weigh in \u00b7 water",
+        "life",
+        ""
+      ],
+      [
+        "07:00",
+        "08:30",
+        "Gym",
+        "gym",
+        "Non-negotiable"
+      ],
+      [
+        "08:30",
+        "09:00",
+        "Shower \u00b7 change",
+        "life",
+        ""
+      ],
+      [
+        "09:00",
+        "09:20",
+        "Meditation \u00b7 prayer",
+        "launch",
+        ""
+      ],
+      [
+        "09:20",
+        "09:45",
+        "Breakfast",
+        "life",
+        ""
+      ],
+      [
+        "09:45",
+        "11:00",
+        "CCNA \u2014 theory",
+        "ccna",
+        "Sharpest hours"
+      ],
+      [
+        "11:00",
+        "11:15",
+        "Break \u2014 move, no screen",
+        "life",
+        ""
+      ],
+      [
+        "11:15",
+        "12:15",
+        "CCNA \u2014 labs",
+        "ccna",
+        "Packet Tracer"
+      ],
+      [
+        "12:15",
+        "12:45",
+        "Lunch",
+        "life",
+        ""
+      ],
+      [
+        "12:45",
+        "13:00",
+        "Post video \u00b7 reply to comments",
+        "content",
+        ""
+      ],
+      [
+        "13:00",
+        "14:30",
+        "Job applications",
+        "jobs",
+        "Daytime = replies"
+      ],
+      [
+        "14:30",
+        "15:00",
+        "Break \u2014 get outside",
+        "life",
+        ""
+      ],
+      [
+        "15:00",
+        "18:00",
+        "Edit & queue",
+        "content",
+        "Cut all five posts, schedule them"
+      ],
+      [
+        "18:00",
+        "18:45",
+        "Dinner",
+        "life",
+        ""
+      ],
+      [
+        "18:45",
+        "19:00",
+        "Stream setup",
+        "stream",
+        ""
+      ],
+      [
+        "19:00",
+        "21:00",
+        "Stream",
+        "stream",
+        ""
+      ],
+      [
+        "21:00",
+        "22:00",
+        "Open \u2014 decompress",
+        "life",
+        "Unscheduled by design"
+      ],
+      [
+        "22:00",
+        "22:45",
+        "Wind down \u2014 screens off",
+        "life",
+        ""
+      ],
+      [
+        "22:45",
+        "23:00",
+        "Lights out",
+        "life",
+        ""
+      ]
     ],
     "wed": [
-      ["07:30","08:00","Wake · weigh-in · pray","life",""],
-      ["08:00","09:30","Gym","gym",""],
-      ["09:30","10:15","Shower · breakfast","life",""],
-      ["10:15","12:00","Coursework","school",""],
-      ["12:00","13:00","Lunch · drive","life",""],
-      ["13:00","15:45","ITSS-4370","fixed","JSOM 22.102"],
-      ["15:45","16:15","Drive home","life",""],
-      ["16:15","18:15","CCNA labs","cert","Packet Tracer"],
-      ["18:15","19:30","Dinner","life",""],
-      ["19:30","21:30","Coursework","school",""],
-      ["23:30","24:30","Apply for jobs","career",""],
-      ["24:30","25:30","Wind down","life",""]
+      [
+        "06:45",
+        "07:00",
+        "Wake \u00b7 weigh in \u00b7 water",
+        "life",
+        ""
+      ],
+      [
+        "07:00",
+        "08:00",
+        "Walk / mobility",
+        "life",
+        "Gym rest day"
+      ],
+      [
+        "08:30",
+        "09:00",
+        "Shower \u00b7 change",
+        "life",
+        ""
+      ],
+      [
+        "09:00",
+        "09:20",
+        "Meditation \u00b7 prayer",
+        "launch",
+        ""
+      ],
+      [
+        "09:20",
+        "09:45",
+        "Breakfast",
+        "life",
+        ""
+      ],
+      [
+        "09:45",
+        "11:00",
+        "CCNA \u2014 theory",
+        "ccna",
+        "Sharpest hours"
+      ],
+      [
+        "11:00",
+        "11:15",
+        "Break \u2014 move, no screen",
+        "life",
+        ""
+      ],
+      [
+        "11:15",
+        "12:15",
+        "CCNA \u2014 labs",
+        "ccna",
+        "Packet Tracer"
+      ],
+      [
+        "12:15",
+        "12:45",
+        "Lunch",
+        "life",
+        ""
+      ],
+      [
+        "12:45",
+        "13:00",
+        "Post video \u00b7 reply to comments",
+        "content",
+        ""
+      ],
+      [
+        "13:00",
+        "14:30",
+        "Job applications",
+        "jobs",
+        "Daytime = replies"
+      ],
+      [
+        "14:30",
+        "15:00",
+        "Break \u2014 get outside",
+        "life",
+        ""
+      ],
+      [
+        "15:00",
+        "18:00",
+        "Admin & catch-up",
+        "life",
+        "Errands, email, whatever slipped"
+      ],
+      [
+        "18:00",
+        "18:45",
+        "Dinner",
+        "life",
+        ""
+      ],
+      [
+        "18:45",
+        "19:00",
+        "Stream setup",
+        "stream",
+        ""
+      ],
+      [
+        "19:00",
+        "21:00",
+        "Stream",
+        "stream",
+        ""
+      ],
+      [
+        "21:00",
+        "22:00",
+        "Open \u2014 decompress",
+        "life",
+        "Unscheduled by design"
+      ],
+      [
+        "22:00",
+        "22:45",
+        "Wind down \u2014 screens off",
+        "life",
+        ""
+      ],
+      [
+        "22:45",
+        "23:00",
+        "Lights out",
+        "life",
+        ""
+      ]
     ],
     "thu": [
-      ["07:30","08:00","Wake · weigh-in · pray","life",""],
-      ["08:00","09:30","Gym","gym",""],
-      ["09:30","10:15","Shower · breakfast","life",""],
-      ["10:15","12:15","Coursework","school",""],
-      ["12:15","13:00","Lunch","life",""],
-      ["13:00","15:00","CCNA study","cert","Theory + notes"],
-      ["15:00","16:00","Break · stream setup","life",""],
-      ["16:00","18:00","Stream — early","content","Twitch + TikTok"],
-      ["18:00","18:30","Dinner","life",""],
-      ["18:30","19:00","Drive to campus","life",""],
-      ["19:00","21:45","ITSS-4382","fixed","JSOM 1.107"],
-      ["22:00","23:30","Edit video","content",""],
-      ["23:30","24:30","Apply for jobs","career",""],
-      ["24:30","25:30","Wind down","life",""]
+      [
+        "06:45",
+        "07:00",
+        "Wake \u00b7 weigh in \u00b7 water",
+        "life",
+        ""
+      ],
+      [
+        "07:00",
+        "08:30",
+        "Gym",
+        "gym",
+        "Non-negotiable"
+      ],
+      [
+        "08:30",
+        "09:00",
+        "Shower \u00b7 change",
+        "life",
+        ""
+      ],
+      [
+        "09:00",
+        "09:20",
+        "Meditation \u00b7 prayer",
+        "launch",
+        ""
+      ],
+      [
+        "09:20",
+        "09:45",
+        "Breakfast",
+        "life",
+        ""
+      ],
+      [
+        "09:45",
+        "11:00",
+        "CCNA \u2014 theory",
+        "ccna",
+        "Sharpest hours"
+      ],
+      [
+        "11:00",
+        "11:15",
+        "Break \u2014 move, no screen",
+        "life",
+        ""
+      ],
+      [
+        "11:15",
+        "12:15",
+        "CCNA \u2014 labs",
+        "ccna",
+        "Packet Tracer"
+      ],
+      [
+        "12:15",
+        "12:45",
+        "Lunch",
+        "life",
+        ""
+      ],
+      [
+        "12:45",
+        "13:00",
+        "Post video \u00b7 reply to comments",
+        "content",
+        ""
+      ],
+      [
+        "13:00",
+        "14:30",
+        "Job applications",
+        "jobs",
+        "Daytime = replies"
+      ],
+      [
+        "14:30",
+        "15:00",
+        "Break \u2014 get outside",
+        "life",
+        ""
+      ],
+      [
+        "15:00",
+        "18:00",
+        "CCNA deep lab",
+        "ccna",
+        "Extra three hours on the weak areas"
+      ],
+      [
+        "18:00",
+        "18:45",
+        "Dinner",
+        "life",
+        ""
+      ],
+      [
+        "18:45",
+        "19:00",
+        "Stream setup",
+        "stream",
+        ""
+      ],
+      [
+        "19:00",
+        "21:00",
+        "Stream",
+        "stream",
+        ""
+      ],
+      [
+        "21:00",
+        "22:00",
+        "Open \u2014 decompress",
+        "life",
+        "Unscheduled by design"
+      ],
+      [
+        "22:00",
+        "22:45",
+        "Wind down \u2014 screens off",
+        "life",
+        ""
+      ],
+      [
+        "22:45",
+        "23:00",
+        "Lights out",
+        "life",
+        ""
+      ]
     ],
     "fri": [
-      ["07:30","08:00","Wake · weigh-in · pray","life",""],
-      ["08:00","09:30","Gym","gym",""],
-      ["09:30","10:15","Shower · breakfast","life",""],
-      ["10:15","12:00","Coursework","school",""],
-      ["12:00","13:00","Lunch · drive","life",""],
-      ["13:00","15:45","ITSS-4395 Capstone","fixed","JSOM 22.106"],
-      ["15:45","16:00","Drive home","life",""],
-      ["16:00","18:00","Flex · catch-up","school","Whatever slipped"],
-      ["18:00","19:00","Dinner","life",""],
-      ["19:00","21:00","Stream","content","Twitch + TikTok"],
-      ["21:15","22:45","Edit video","content",""],
-      ["23:30","24:30","Apply for jobs","career",""],
-      ["24:30","25:30","Wind down","life",""]
+      [
+        "06:45",
+        "07:00",
+        "Wake \u00b7 weigh in \u00b7 water",
+        "life",
+        ""
+      ],
+      [
+        "07:00",
+        "08:30",
+        "Gym",
+        "gym",
+        "Non-negotiable"
+      ],
+      [
+        "08:30",
+        "09:00",
+        "Shower \u00b7 change",
+        "life",
+        ""
+      ],
+      [
+        "09:00",
+        "09:20",
+        "Meditation \u00b7 prayer",
+        "launch",
+        ""
+      ],
+      [
+        "09:20",
+        "09:45",
+        "Breakfast",
+        "life",
+        ""
+      ],
+      [
+        "09:45",
+        "11:00",
+        "CCNA \u2014 theory",
+        "ccna",
+        "Sharpest hours"
+      ],
+      [
+        "11:00",
+        "11:15",
+        "Break \u2014 move, no screen",
+        "life",
+        ""
+      ],
+      [
+        "11:15",
+        "12:15",
+        "CCNA \u2014 labs",
+        "ccna",
+        "Packet Tracer"
+      ],
+      [
+        "12:15",
+        "12:45",
+        "Lunch",
+        "life",
+        ""
+      ],
+      [
+        "12:45",
+        "13:00",
+        "Post video \u00b7 reply to comments",
+        "content",
+        ""
+      ],
+      [
+        "13:00",
+        "14:30",
+        "Job applications",
+        "jobs",
+        "Daytime = replies"
+      ],
+      [
+        "14:30",
+        "15:00",
+        "Break \u2014 get outside",
+        "life",
+        ""
+      ],
+      [
+        "15:00",
+        "18:00",
+        "Cut stream clips",
+        "content",
+        "Mine the week's VODs for shorts"
+      ],
+      [
+        "18:00",
+        "18:45",
+        "Dinner",
+        "life",
+        ""
+      ],
+      [
+        "18:45",
+        "19:00",
+        "Stream setup",
+        "stream",
+        ""
+      ],
+      [
+        "19:00",
+        "21:00",
+        "Stream",
+        "stream",
+        ""
+      ],
+      [
+        "21:00",
+        "22:00",
+        "Open \u2014 decompress",
+        "life",
+        "Unscheduled by design"
+      ],
+      [
+        "22:00",
+        "22:45",
+        "Wind down \u2014 screens off",
+        "life",
+        ""
+      ],
+      [
+        "22:45",
+        "23:00",
+        "Lights out",
+        "life",
+        ""
+      ]
     ],
     "sat": [
-      ["07:30","08:00","Wake · weigh-in · pray","life",""],
-      ["08:00","09:30","Gym","gym",""],
-      ["09:30","10:15","Shower · breakfast","life",""],
-      ["10:15","14:30","Deep coursework","school","Capstone + NOS"],
-      ["14:30","15:30","Lunch · break","life",""],
-      ["15:30","18:30","Batch edit · stockpile","content","Week of videos"],
-      ["18:30","19:30","Dinner","life",""],
-      ["19:30","21:30","Business side","career","With Luke"],
-      ["23:30","24:30","Apply for jobs","career",""],
-      ["24:30","25:30","Wind down","life",""]
+      [
+        "06:45",
+        "07:00",
+        "Wake \u00b7 weigh in \u00b7 water",
+        "life",
+        ""
+      ],
+      [
+        "07:00",
+        "08:30",
+        "Gym",
+        "gym",
+        "Non-negotiable"
+      ],
+      [
+        "08:30",
+        "09:00",
+        "Shower \u00b7 change",
+        "life",
+        ""
+      ],
+      [
+        "09:00",
+        "09:20",
+        "Meditation \u00b7 prayer",
+        "launch",
+        ""
+      ],
+      [
+        "09:20",
+        "09:45",
+        "Breakfast",
+        "life",
+        ""
+      ],
+      [
+        "09:45",
+        "11:00",
+        "CCNA \u2014 theory",
+        "ccna",
+        "Sharpest hours"
+      ],
+      [
+        "11:00",
+        "11:15",
+        "Break \u2014 move, no screen",
+        "life",
+        ""
+      ],
+      [
+        "11:15",
+        "12:15",
+        "CCNA \u2014 labs",
+        "ccna",
+        "Packet Tracer"
+      ],
+      [
+        "12:15",
+        "12:45",
+        "Lunch",
+        "life",
+        ""
+      ],
+      [
+        "12:45",
+        "13:00",
+        "Post video \u00b7 reply to comments",
+        "content",
+        ""
+      ],
+      [
+        "13:00",
+        "14:30",
+        "Job applications",
+        "jobs",
+        "Daytime = replies"
+      ],
+      [
+        "14:30",
+        "15:00",
+        "Break \u2014 get outside",
+        "life",
+        ""
+      ],
+      [
+        "15:00",
+        "18:00",
+        "Business side",
+        "jobs",
+        "Side business with Luke"
+      ],
+      [
+        "18:00",
+        "18:45",
+        "Dinner",
+        "life",
+        ""
+      ],
+      [
+        "18:45",
+        "19:00",
+        "Stream setup",
+        "stream",
+        ""
+      ],
+      [
+        "19:00",
+        "21:00",
+        "Stream",
+        "stream",
+        ""
+      ],
+      [
+        "21:00",
+        "22:00",
+        "Open \u2014 decompress",
+        "life",
+        "Unscheduled by design"
+      ],
+      [
+        "22:00",
+        "22:45",
+        "Wind down \u2014 screens off",
+        "life",
+        ""
+      ],
+      [
+        "22:45",
+        "23:00",
+        "Lights out",
+        "life",
+        ""
+      ]
     ],
     "sun": [
-      ["07:30","08:00","Wake · weigh-in · pray","life",""],
-      ["08:00","09:30","Gym","gym",""],
-      ["09:30","10:15","Shower · breakfast","life",""],
-      ["10:15","13:15","Coursework","school",""],
-      ["13:15","14:30","Lunch · break","life",""],
-      ["14:30","16:30","Stockpile content","content",""],
-      ["16:30","18:00","CCNA labs","cert","Packet Tracer"],
-      ["18:00","19:30","Dinner · reset","life",""],
-      ["19:30","20:00","Weekly planning","life",""],
-      ["20:00","21:30","Apply for jobs","career",""],
-      ["21:30","23:30","Wind down · early night","life","Lights out 11:30"]
+      [
+        "06:45",
+        "07:00",
+        "Wake \u00b7 weigh in \u00b7 water",
+        "life",
+        ""
+      ],
+      [
+        "07:00",
+        "08:00",
+        "Walk / mobility",
+        "life",
+        "Gym rest day"
+      ],
+      [
+        "08:30",
+        "09:00",
+        "Shower \u00b7 change",
+        "life",
+        ""
+      ],
+      [
+        "09:00",
+        "09:20",
+        "Meditation \u00b7 prayer",
+        "launch",
+        ""
+      ],
+      [
+        "09:20",
+        "09:45",
+        "Breakfast",
+        "life",
+        ""
+      ],
+      [
+        "09:45",
+        "12:15",
+        "Open \u2014 CCNA rest day",
+        "life",
+        "Read, errands, nothing"
+      ],
+      [
+        "12:15",
+        "12:45",
+        "Lunch",
+        "life",
+        ""
+      ],
+      [
+        "12:45",
+        "13:00",
+        "Post video \u00b7 reply to comments",
+        "content",
+        ""
+      ],
+      [
+        "13:00",
+        "14:30",
+        "Job applications",
+        "jobs",
+        "Daytime = replies"
+      ],
+      [
+        "14:30",
+        "15:00",
+        "Break \u2014 get outside",
+        "life",
+        ""
+      ],
+      [
+        "15:00",
+        "18:00",
+        "Reset & plan",
+        "life",
+        "Review the week, set next week's targets"
+      ],
+      [
+        "18:00",
+        "18:45",
+        "Dinner",
+        "life",
+        ""
+      ],
+      [
+        "18:45",
+        "21:00",
+        "Open \u2014 no stream tonight",
+        "life",
+        "Rest day"
+      ],
+      [
+        "21:00",
+        "22:00",
+        "Open \u2014 decompress",
+        "life",
+        "Unscheduled by design"
+      ],
+      [
+        "22:00",
+        "22:45",
+        "Wind down \u2014 screens off",
+        "life",
+        ""
+      ],
+      [
+        "22:45",
+        "23:00",
+        "Lights out",
+        "life",
+        ""
+      ]
     ]
   }
 }

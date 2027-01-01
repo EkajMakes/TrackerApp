@@ -13,7 +13,7 @@
  */
 
 export const DB_NAME = 'habitTracker';
-export const DB_VERSION = 2;
+export const DB_VERSION = 3;
 export const STATE_KEY = 'app';
 export const META_KEY = 'meta';
 
@@ -41,8 +41,9 @@ export const STORES = {
   // permission to lose its history, so the v1 `redemptions` store was copied
   // here before it was dropped (see migrateToV2).
   archive: { keyPath: 'id', indexes: { by_store: 'store' } },
-  // Survives the reset wipe, which is the entire point of it: a reset counter
-  // erased by its own reset would be infinitely reusable.
+  customTasks: { keyPath: 'id', indexes: {} },
+  graceDays: { keyPath: 'id', indexes: { by_weekKey: 'weekKey' } },
+  // Survives the reset wipe, so resets stay counted for the record.
   meta: { keyPath: 'id', indexes: {} },
   state: { keyPath: 'id', indexes: {} },
 };
@@ -57,6 +58,8 @@ export const COLLECTIONS = [
   'skips',
   'missedTargets',
   'archive',
+  'customTasks',
+  'graceDays',
 ];
 
 /* ------------------------------------------------------------------ *
@@ -100,6 +103,7 @@ export function openDatabase(factory, name = DB_NAME, version = DB_VERSION) {
       if (event.oldVersion > 0 && event.oldVersion < 2) {
         migrateToV2(db, request.transaction);
       }
+      if (event.oldVersion > 0 && event.oldVersion < 3) migrateToV3(request.transaction);
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
@@ -136,6 +140,26 @@ function migrateToV2(db, tx) {
   };
 }
 
+/**
+ * v2 → v3: stage 7 retired three anchor tasks.
+ *
+ * Streaks and records are derived by asking config which tasks are anchors, so
+ * dropping these from config would have quietly erased every past day they
+ * held. New completions carry their own `anchor`; these old rows get it here.
+ */
+const RETIRED_ANCHORS = ['class', 'certs', 'study'];
+
+function migrateToV3(tx) {
+  const store = tx.objectStore('completions');
+  const request = store.getAll();
+  request.onsuccess = () => {
+    for (const row of request.result ?? []) {
+      if (RETIRED_ANCHORS.includes(row.taskId) && row.anchor === undefined) {
+        store.put({ ...row, anchor: true });
+      }
+    }
+  };
+}
 
 /* ------------------------------------------------------------------ *
  * Reading                                                             *
@@ -170,8 +194,7 @@ export async function loadWorld(db) {
  * The meta row — app-lifetime facts that must outlive a wipe.
  *
  * Deliberately NOT part of the world: the world is what a reset erases, and
- * `resetsUsed` living there would mean the reset erases its own counter and
- * can be used forever.
+ * `resetsUsed` living there would be erased by the reset it counts.
  */
 export async function readMeta(db) {
   const tx = db.transaction('meta', 'readonly');
@@ -251,8 +274,8 @@ export async function seedWorld(db, world) {
  * Dump every store in full, read straight from the database.
  *
  * Day-one feature: every completion, failure (open, redeemed and expired),
- * skip (available, spent and lapsed), missed target and weight entry ever
- * recorded, plus `archive` (rows rescued from cut features, including every
+ * skip (available, spent and lapsed), missed target, weight entry, to-do and
+ * grace day ever recorded, plus `archive` (rows rescued from cut features, including every
  * shop redemption ever made), `meta`, the state row, and the config in use.
  */
 export async function exportDatabase(db, cfg = null, exportedAt = null) {
@@ -299,6 +322,8 @@ function newestInstant(source) {
   for (const r of source.redemptions ?? []) consider(r.timestamp);
   for (const s of source.skips ?? []) { consider(s.grantedAt); consider(s.spentAt); consider(s.lapsedAt); }
   for (const m of source.missedTargets ?? []) consider(m.at);
+  for (const t of source.customTasks ?? []) { consider(t.createdAt); consider(t.editedAt); }
+  for (const g of source.graceDays ?? []) consider(g.at);
   return newest;
 }
 

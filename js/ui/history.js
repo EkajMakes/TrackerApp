@@ -137,7 +137,6 @@ export function renderHistory(root, view, actions) {
   const balCard = el('div', 'card');
   const balHead = el('div', 'card-head');
   balHead.append(el('div', 'card-title', `${history.balance.current} points`));
-  balHead.append(el('div', 'card-net', `floor ${history.balance.floor}`));
   balCard.append(balHead);
   if (history.balance.points.length > 1) {
     balCard.append(lineChart(history.balance.points.map((p) => p.balance), history.balance, '#58a6ff', { area: true }));
@@ -146,6 +145,9 @@ export function renderHistory(root, view, actions) {
     balCard.append(foot);
   } else {
     balCard.append(empty('Not enough history to chart yet.'));
+  }
+  if (history.balance.owed) {
+    balCard.append(el('p', 'prose', `${history.balance.owed} points are sitting in open tabs.`));
   }
   root.append(balCard);
 
@@ -178,14 +180,14 @@ export function renderHistory(root, view, actions) {
   if (!history.weeks.length) root.append(empty('No completions recorded yet.'));
   for (const week of history.weeks) root.append(weekCard(week));
 
-  /* --- resolved failures: retained, never deleted ----------------------- */
+  /* --- closed tabs: retained, never deleted ----------------------------- */
   if (history.resolvedFailures.length) {
-    root.append(el('h2', 'sec', 'Resolved failures'));
+    root.append(el('h2', 'sec', 'Closed tabs'));
     const card = el('div', 'card');
     for (const f of history.resolvedFailures.slice(0, 40)) {
       const kv = el('div', 'kv');
       kv.append(el('span', null, `${f.label} · ${f.dateLabel}`));
-      kv.append(el('b', null, f.resolvedVia === 'skip' ? `skipped +${f.actualDeduction}` : 'expired'));
+      kv.append(el('b', null, f.resolvedVia === 'skip' ? `redeemed +${f.actualDeduction}` : 'expired'));
       card.append(kv);
     }
     root.append(card);
@@ -196,10 +198,9 @@ export function renderHistory(root, view, actions) {
   btn.addEventListener('click', () => actions.exportData());
   root.append(btn);
 
-  /* --- the single-use reset ------------------------------------------- *
-   * The one named exception to never-delete. Everything about it is built
-   * to make that exception stay singular: a typed confirmation, a forced
-   * export, and a counter in the `meta` store that the wipe preserves. */
+  /* --- the reset ------------------------------------------------------ *
+   * The one named exception to never-delete: a forced export, then a typed
+   * confirmation. */
   root.append(el('h2', 'sec', 'Danger'));
   const danger = el('div', 'danger-zone');
 
@@ -207,13 +208,14 @@ export function renderHistory(root, view, actions) {
     danger.classList.add('is-spent');
     danger.append(el('p', 'prose',
       history.reset.resetsUsed > 0
-        ? `The one reset has been used${history.reset.lastResetLabel ? ` on ${history.reset.lastResetLabel}` : ''}. There are no more.`
+        ? `No resets left${history.reset.lastResetLabel ? `; the last was on ${history.reset.lastResetLabel}` : ''}.`
         : 'No resets are configured for this app.'));
   } else {
     danger.append(el('p', 'prose',
-      `Erases every record on this device and starts over as a fresh install. You get `
-      + `${history.reset.resetsRemaining} of these for the life of the app — once it is used it `
-      + `cannot come back. An export is taken first and must finish before the wipe is offered.`));
+      'Erases every record on this device and starts over as a fresh install. An export is taken '
+      + 'first and must finish before the wipe is offered.'
+      + (history.reset.unlimited ? '' : ` ${history.reset.resetsRemaining} left.`)
+      + (history.reset.resetsUsed ? ` Used ${history.reset.resetsUsed} so far.` : '')));
     const reset = el('button', 'btn btn-danger', 'Reset the tracker');
     reset.type = 'button';
     reset.addEventListener('click', () => actions.resetAll(history.reset));

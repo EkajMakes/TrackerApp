@@ -14,7 +14,7 @@ class StubElement {
     this.parent = null;
     this.ownText = '';
     this.attributes = {};
-    this.style = {};
+    this.style = { setProperty(name, value) { this[name] = value; } };
     this.dataset = {};
     this.listeners = new Map();
     this.hidden = false;

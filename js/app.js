@@ -8,53 +8,64 @@
  */
 
 import { loadConfig } from './config.js';
-import { DB_NAME } from './db.js';
+import { appDateOf } from './time.js';
+import { timerView } from './views.js';
 import {
   completeTaskAction,
   exportTracker,
   loadView,
   openTracker,
-  readTrackerMeta,
   resetEverything,
+  saveCustomTaskAction,
   spendSkipAction,
+  startTimerAction,
+  stopTimerAction,
   undoAction,
   viewOf,
 } from './rollover.js';
-import { celebrateTierUp, renderHeader, renderToday } from './ui/today.js';
+import { buzz, celebrate, collapse, flyPoints, pop } from './ui/feel.js';
+import { createFx } from './ui/fx.js';
+import { renderHeader, renderHero } from './ui/header.js';
+import { renderNow, tickNow } from './ui/now.js';
+import { renderToday } from './ui/today.js';
 import { renderSchedule } from './ui/schedule.js';
-import { renderFailures } from './ui/failures.js';
-import { initLightbox, renderInfo } from './ui/info.js';
+import { renderOpenTabs } from './ui/openTabs.js';
+import { renderInfo } from './ui/info.js';
 import { renderHistory } from './ui/history.js';
 
 const els = {
   boot: document.getElementById('boot'),
   app: document.getElementById('app'),
+  hero: document.getElementById('hero'),
   header: document.getElementById('header'),
   tabs: document.getElementById('tabs'),
-  badge: document.getElementById('tab-badge'),
   sheet: document.getElementById('sheet'),
   sheetTitle: document.getElementById('sheet-title'),
   sheetBody: document.getElementById('sheet-body'),
   toast: document.getElementById('toast'),
-  lightbox: document.getElementById('lightbox'),
+  celebrate: document.getElementById('celebrate'),
   views: {
+    now: document.getElementById('view-now'),
     today: document.getElementById('view-today'),
     schedule: document.getElementById('view-schedule'),
-    failures: document.getElementById('view-failures'),
     info: document.getElementById('view-info'),
     history: document.getElementById('view-history'),
+    open: document.getElementById('view-open'),
   },
 };
 
 let cfg = null;
 let db = null;
-let assets = { sections: { schedule: [], motivation: [] } };
+let fx = null;
 let scheduleData = null;
+let quotes = null;
+let quotePeek = null;
 let meta = { resetsUsed: 0 };
 let scheduleOffset = 0;
-let scheduleTimer = null;
-let lastTierName = null;
-let tab = 'today';
+let openTabsExpanded = false;
+let runningSince = null;
+let busy = false;
+let tab = 'now';
 let toastTimer = null;
 
 const now = () => Date.now();
@@ -74,10 +85,11 @@ function closeSheet() {
   els.sheetBody.replaceChildren();
 }
 
-/** Ask for a number (weight/tracker). Resolves to a value or null. */
+/** Ask for a number (the weigh-in). Resolves to a value or null. */
 function askValue(task) {
   return new Promise((resolve) => {
-    els.sheetTitle.textContent = task.unit ? `${task.label} (${task.unit})` : task.label;
+    const label = task.step?.label ?? task.label;
+    els.sheetTitle.textContent = task.unit ? `${label} (${task.unit})` : label;
     const input = document.createElement('input');
     input.type = 'number';
     input.inputMode = 'decimal';
@@ -96,7 +108,6 @@ function askValue(task) {
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
     els.sheetBody.replaceChildren(input, save);
     els.sheet.hidden = false;
-    els.sheet.dataset.resolve = 'value';
     els.sheet._cancel = () => resolve(null);
     input.focus();
   });
@@ -117,6 +128,36 @@ function askPool(task) {
     els.sheetBody.replaceChildren(...options);
     els.sheet.hidden = false;
     els.sheet._cancel = () => resolve(null);
+  });
+}
+
+/** Write or edit a to-do. Resolves to { label, points, note } or null. */
+function askTodo(todo, limits, isNew) {
+  return new Promise((resolve) => {
+    els.sheetTitle.textContent = isNew ? 'New to-do' : 'Edit to-do';
+    const field = (label, attributes) => {
+      const wrap = document.createElement('label');
+      wrap.className = 'field';
+      const input = Object.assign(document.createElement('input'), attributes);
+      wrap.append(label, input);
+      return { wrap, input };
+    };
+    const label = field('What is it?', { type: 'text', maxLength: 80, value: todo?.label ?? '' });
+    const points = field(`Points, ${limits.minPoints} to ${limits.maxPoints}`, {
+      type: 'number', inputMode: 'numeric', min: limits.minPoints, max: limits.maxPoints, value: todo?.points ?? '',
+    });
+    const note = field('Note (optional)', { type: 'text', maxLength: 200, value: todo?.note ?? '' });
+    const save = document.createElement('button');
+    save.className = 'btn';
+    save.type = 'button';
+    save.textContent = 'Save';
+    save.addEventListener('click', () => resolve({
+      label: label.input.value, points: Number(points.input.value), note: note.input.value,
+    }));
+    els.sheetBody.replaceChildren(label.wrap, points.wrap, note.wrap, save);
+    els.sheet.hidden = false;
+    els.sheet._cancel = () => resolve(null);
+    label.input.focus();
   });
 }
 
@@ -155,8 +196,8 @@ function confirmReset(summary) {
     const range = document.createElement('p');
     range.className = 'prose';
     range.textContent = summary.through
-      ? `Recorded ${summary.since} to ${summary.through}. This is the only reset you get.`
-      : 'There is nothing recorded yet. This is the only reset you get.';
+      ? `Recorded ${summary.since} to ${summary.through}.`
+      : 'There is nothing recorded yet.';
 
     const step = document.createElement('p');
     step.className = 'reset-step';
@@ -222,22 +263,30 @@ function confirmReset(summary) {
   });
 }
 
-/* ---------------- rendering ---------------- *//* ---------------- rendering ---------------- */
+/* ---------------- rendering ---------------- */
 
-function paint(view) {
-  renderHeader(els.header, view.header);
-  if (tab === 'today') renderToday(els.views.today, view, actions);
-  if (tab === 'schedule') renderSchedule(els.views.schedule, view, actions);
-  if (tab === 'failures') renderFailures(els.views.failures, view, actions);
-  if (tab === 'info') renderInfo(els.views.info, view, actions, assets);
-  if (tab === 'history') renderHistory(els.views.history, view, actions);
-
-  const open = view.failures.groups.reduce((sum, g) => sum + g.count, 0);
-  els.badge.textContent = open;
-  els.badge.hidden = open === 0;
+function paintHeader(view) {
+  const heroTab = tab === 'now' || tab === 'today';
+  renderHero(els.hero, view.header, { small: !heroTab });
+  renderHeader(els.header, view.header, { bare: tab === 'now' });
+  runningSince = view.nowCard.startedAt;
+  fx.set(
+    { fx: view.header.fx, color: view.header.tierColor, multiplier: view.header.multiplier },
+    { visible: heroTab, running: tab === 'now' && runningSince !== null },
+  );
 }
 
-const extras = () => ({ schedule: scheduleData, scheduleOffset, meta });
+function paint(view) {
+  paintHeader(view);
+  if (tab === 'now') renderNow(els.views.now, view, actions);
+  if (tab === 'today') renderToday(els.views.today, view, actions);
+  if (tab === 'schedule') renderSchedule(els.views.schedule, view, actions);
+  if (tab === 'info') renderInfo(els.views.info, view, actions);
+  if (tab === 'history') renderHistory(els.views.history, view, actions);
+  if (tab === 'open') renderOpenTabs(els.views.open, view, actions, { expanded: openTabsExpanded });
+}
+
+const extras = () => ({ schedule: scheduleData, scheduleOffset, meta, quotes, quotePeek });
 
 /** Settle and repaint. Called on boot, on tab switch, and after every action. */
 async function refresh() {
@@ -247,26 +296,25 @@ async function refresh() {
 }
 
 /**
- * The Schedule tab is the one screen that goes stale just by sitting there,
- * so it re-evaluates on a timer while visible — and immediately whenever the
- * app comes back to the foreground, since a backgrounded timer is unreliable.
+ * Time moves on every tab — the transition line, the active block, the card —
+ * so the view is re-evaluated every 30 seconds while visible. The elapsed clock
+ * moves every second, and touches only its own text.
  */
-function startScheduleTimer() {
-  stopScheduleTimer();
-  scheduleTimer = setInterval(() => {
-    if (tab === 'schedule' && document.visibilityState === 'visible') refresh();
+function startClocks() {
+  setInterval(() => {
+    if (document.visibilityState === 'visible' && !busy) refresh();
   }, 30000);
-}
-
-function stopScheduleTimer() {
-  if (scheduleTimer) clearInterval(scheduleTimer);
-  scheduleTimer = null;
+  setInterval(() => {
+    if (tab === 'now' && runningSince !== null) tickNow(els.views.now, timerView(runningSince, now()));
+  }, 1000);
 }
 
 function selectTab(name) {
   // Browsing other days is a detour, not a destination: the tab always
   // reopens on today.
   if (name === 'schedule' && tab !== 'schedule') scheduleOffset = 0;
+  if (name !== tab) window.scrollTo(0, 0);
+  openTabsExpanded = false;
   tab = name;
   for (const [key, node] of Object.entries(els.views)) node.hidden = key !== name;
   for (const btn of els.tabs.querySelectorAll('.tab')) {
@@ -278,33 +326,96 @@ function selectTab(name) {
 /* ---------------- actions ---------------- */
 
 const actions = {
-  async complete(task) {
-    const entry = { taskId: task.id };
-    if (task.needsValue) {
-      const value = await askValue(task);
-      if (value === null) return;
-      entry.value = value;
-    } else if (task.pool) {
-      const poolLabel = await askPool(task);
-      if (poolLabel === null) return;
-      entry.poolLabel = poolLabel;
-    }
+  /**
+   * `source` is the element that was tapped. The completion is recorded first
+   * and animated second, so no animation can lose one; `busy` keeps a second tap
+   * during the animation from recording it twice.
+   */
+  async complete(task, source) {
+    if (busy) return;
+    busy = true;
+    try {
+      const entry = { taskId: task.id, stepId: task.step?.id ?? null };
+      if (task.needsValue) {
+        entry.value = await askValue(task);
+        if (entry.value === null) return;
+      } else if (task.pool) {
+        entry.poolLabel = await askPool(task);
+        if (entry.poolLabel === null) return;
+      }
 
-    const res = await completeTaskAction(db, cfg, now(), entry);
-    if (!res.ok) {
-      toast(res.reason === 'daily-cap' ? 'Daily cap reached for that one' : `Not recorded: ${res.reason}`, true);
-      return void paint(viewOf(res.world, cfg, now(), extras()));
+      const res = await completeTaskAction(db, cfg, now(), entry);
+      const view = viewOf(res.world, cfg, now(), extras());
+      if (!res.ok) {
+        toast({
+          'daily-cap': 'Daily cap reached for that one',
+          'already-done': 'Already done',
+          'not-the-current-step': 'That step is already done',
+        }[res.reason] ?? `Not recorded: ${res.reason}`, true);
+        return void paint(view);
+      }
+
+      const points = res.completion.pointsAwarded;
+      const name = task.step?.label ?? task.label;
+      toast(points === null ? `${name} recorded — settles tonight` : `${name} · ${points > 0 ? `+${points}` : '0'} pts`);
+      buzz(12);
+      paintHeader(view); // starts the counter rolling while the row folds
+      if (points > 0) flyPoints(source, els.header.querySelector('.hdr-balance') ?? els.hero, `+${points}`);
+      if (res.milestones.some((m) => m.kind === 'tier-up' || m.kind === 'first-top-tier')) fx.ignite();
+      celebrate(els.celebrate, res.milestones, view.header.tierColor);
+
+      const row = [...view.today.tasks, ...view.today.custom].find((t) => t.id === task.id);
+      await (tab === 'now' || row?.settled ? collapse(source) : pop(source));
+      paint(view);
+    } finally {
+      busy = false;
     }
-    const points = res.completion.pointsAwarded;
-    toast(points === null ? `${task.label} recorded — settles tonight` : `${task.label} · ${points > 0 ? `+${points}` : '0'} pts`);
-    const view = viewOf(res.world, cfg, now(), extras());
-    paint(view);
-    // A tier-up earns a moment. The streak only moves at a day close, so this
-    // fires on the first completion of a day that has already raised it.
-    if (lastTierName && view.header.tierName !== lastTierName) {
-      celebrateTierUp(els.header, view.header);
+  },
+
+  async startTimer(task) {
+    const res = await startTimerAction(db, cfg, now(), task.id);
+    paint(viewOf(res.world, cfg, now(), extras()));
+  },
+
+  /** Costs nothing and says nothing. */
+  async stopTimer() {
+    const res = await stopTimerAction(db, cfg, now());
+    paint(viewOf(res.world, cfg, now(), extras()));
+  },
+
+  openToday() {
+    selectTab('today');
+  },
+
+  expandOpenTabs() {
+    openTabsExpanded = true;
+    refresh();
+  },
+
+  anotherQuote() {
+    const appDate = appDateOf(now(), cfg);
+    quotePeek = { appDate, steps: (quotePeek?.appDate === appDate ? quotePeek.steps : 0) + 1 };
+    refresh();
+  },
+
+  /** Keeps the sheet open on a bad value, so nothing typed is lost. */
+  async editTodo(todo) {
+    const limits = cfg.customTasks;
+    for (let draft = todo; ;) {
+      const entry = await askTodo(draft, limits, !todo);
+      if (!entry) return;
+      const res = await saveCustomTaskAction(db, cfg, now(), { ...entry, id: todo?.id ?? null });
+      if (res.ok) {
+        closeSheet();
+        return void paint(viewOf(res.world, cfg, now(), extras()));
+      }
+      toast({
+        'needs-a-label': 'Give it a name',
+        'points-out-of-range': `Points must be a whole number from ${limits.minPoints} to ${limits.maxPoints}`,
+        'max-active': `${limits.maxActive} to-dos are already open. Finish one first.`,
+      }[res.reason] ?? `Not saved: ${res.reason}`, true);
+      draft = entry;
     }
-    lastTierName = view.header.tierName;
   },
 
   scheduleStep(delta) {
@@ -336,35 +447,31 @@ const actions = {
       toast(res.reason === 'no-skips' ? 'No skips available' : `Cannot redeem: ${res.reason}`, true);
       return void paint(viewOf(res.world, cfg, now(), extras()));
     }
-    toast(res.refunded > 0 ? `Skip spent · +${res.refunded} refunded` : 'Skip spent · refunded 0 (the floor had absorbed it)');
+    toast(`Closed · +${res.refunded}`);
     paint(viewOf(res.world, cfg, now(), extras()));
   },
 
   /**
-   * The single-use reset — the one named exception to never-delete.
-   *
-   * The allowance lives in the `meta` store, which the wipe recreates and
-   * rewrites by hand: a counter stored inside the erased data would reset
-   * itself, and "single use" would be a lie.
+   * The reset — the one named exception to never-delete. The count of them lives
+   * in the `meta` store, which survives the wipe.
    */
   async resetAll(summary) {
     if (summary.resetsRemaining <= 0) {
-      toast('The one reset has already been used', true);
+      toast('No resets left', true);
       return;
     }
     if (!(await confirmReset(summary))) return;
 
     const res = await resetEverything(indexedDB, cfg, now(), { db });
     if (!res.ok) {
-      toast(res.reason === 'no-resets-left' ? 'The one reset has already been used' : `Reset failed: ${res.reason}`, true);
+      toast(res.reason === 'no-resets-left' ? 'No resets left' : `Reset failed: ${res.reason}`, true);
       meta = res.meta ?? meta;
       return void refresh();
     }
 
     db = res.db;
     meta = res.meta;
-    lastTierName = null;
-    selectTab('today');
+    selectTab('now');
     toast('Everything erased — starting fresh');
   },
 
@@ -417,40 +524,30 @@ const actions = {
 /* ---------------- boot ---------------- */
 
 /**
- * schedule.json gets the same treatment as config.json: fetched at runtime,
- * network-first in the service worker, nothing about it hardcoded.
+ * schedule.json and quotes.json get the same treatment as config.json: fetched
+ * at runtime, network-first in the service worker, nothing hardcoded.
  */
-async function loadSchedule() {
+async function loadJson(url) {
   try {
-    const res = await fetch('./schedule.json', { cache: 'no-store' });
+    const res = await fetch(url, { cache: 'no-store' });
     if (res.ok) return await res.json();
-  } catch {
-    // Offline before it was ever cached.
+  } catch (err) {
+    // Offline before it was ever cached, or a typo in a hand-edited file.
+    console.warn(`${url} not loaded:`, err.message);
   }
   return null;
 }
 
-/** The image index written by `npm run assets`. Absent is not an error. */
-async function loadAssets() {
-  try {
-    const res = await fetch('./assets/manifest.json');
-    if (!res.ok) return assets;
-    const parsed = await res.json();
-    if (parsed?.sections) return parsed;
-  } catch {
-    // Offline before the manifest was ever cached, or none generated yet.
-  }
-  return assets;
-}
-
 async function boot() {
   cfg = await loadConfig((...args) => fetch(...args));
-  [assets, scheduleData] = await Promise.all([loadAssets(), loadSchedule()]);
+  [scheduleData, quotes] = await Promise.all([loadJson('./schedule.json'), loadJson('./quotes.json')]);
   const opened = await openTracker(indexedDB, cfg, now());
   db = opened.db;
   meta = opened.meta ?? meta;
 
-  initLightbox(els.lightbox);
+  fx = createFx(document.getElementById('fx'), {
+    onLive: (live) => els.hero.classList.toggle('is-live', live),
+  });
 
   els.tabs.addEventListener('click', (e) => {
     const btn = e.target.closest('.tab');
@@ -465,15 +562,15 @@ async function boot() {
   // Reopening after the app was backgrounded settles any elapsed boundary —
   // and re-dates the Schedule tab, whose "now" moved while we were away.
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') refresh();
+    if (document.visibilityState === 'visible' && !busy) refresh();
   });
-  window.addEventListener('focus', () => refresh());
-  startScheduleTimer();
+  window.addEventListener('focus', () => { if (!busy) refresh(); });
+  startClocks();
 
-  const view = await refresh();
-  lastTierName = view.header.tierName;
+  // Shown before the first paint, so the canvas has a size to draw into.
   els.boot.hidden = true;
   els.app.hidden = false;
+  await refresh();
 
   // Registered last, so a service-worker problem can never block the app.
   if ('serviceWorker' in navigator) {
@@ -484,6 +581,8 @@ async function boot() {
 }
 
 boot().catch((err) => {
+  els.boot.hidden = false;
+  els.app.hidden = true;
   els.boot.className = 'boot error';
   els.boot.textContent = `${err.name ?? 'Error'}\n\n${err.message}`;
   console.error(err);

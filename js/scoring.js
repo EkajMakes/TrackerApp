@@ -7,12 +7,14 @@
  *
  *   world = {
  *     state:        { lastProcessedTimestamp, lastSettledAppDate, balance,
- *                     currentStreak, currentWeekKey },
+ *                     currentStreak, currentWeekKey, activeTimer },
  *     completions:  [...],   // append-only event ledger, source of truth
  *     failures:     [...],   // never deleted; resolved with resolvedAt/Via
  *     skips:        [...],   // never deleted; lapsed with lapsedAt
  *     missedTargets:[...],   // display only — not failures, not redeemable
  *     archive:      [...],   // rows rescued from cut features; never written at runtime
+ *     customTasks:  [...],   // user-written to-dos; done-ness is derived from completions
+ *     graceDays:    [...],   // days whose miss was forgiven, one row each
  *   }
  *
  * Invariants this file must never trade away (see CLAUDE.md):
@@ -25,7 +27,6 @@
 import {
   addDays,
   appDateOf,
-  daysBetween,
   boundariesBetween,
   isWeekBoundaryClose,
   weekKeyAfter,
@@ -50,6 +51,8 @@ export function createWorld(nowMs, cfg) {
       currentStreak: 0,
       currentWeekKey: weekKey,
       installedAt: nowMs,
+      // { taskId, startedAt } while a Start timer runs. Not a record.
+      activeTimer: null,
     },
     completions: [],
     failures: [],
@@ -58,6 +61,8 @@ export function createWorld(nowMs, cfg) {
     // Rows rescued from features that have been cut. Nothing writes here at
     // runtime; the stage-6 migration fills it and the export carries it.
     archive: [],
+    customTasks: [],
+    graceDays: [],
   };
   return grantWeeklySkips(world, weekKey, nowMs, cfg);
 }
@@ -69,6 +74,8 @@ const clone = (world) => ({
   skips: world.skips.slice(),
   missedTargets: world.missedTargets.slice(),
   archive: (world.archive ?? []).slice(),
+  customTasks: (world.customTasks ?? []).slice(),
+  graceDays: (world.graceDays ?? []).slice(),
 });
 
 /** Replace one record in a collection by id, leaving the rest untouched. */
@@ -97,28 +104,47 @@ export const completionsOnDay = (world, appDate) =>
 export const completionsOfTaskOnDay = (world, taskId, appDate) =>
   world.completions.filter((c) => isLive(c) && c.taskId === taskId && c.appDate === appDate);
 
+/**
+ * A completion past its `dailyCap` is recorded but does not count: otherwise
+ * six taps on one Monday would meet a 6/week quota and dodge five failures.
+ */
 export const completionsOfTaskInWeek = (world, taskId, weekKey) =>
-  world.completions.filter((c) => isLive(c) && c.taskId === taskId && c.weekKey === weekKey);
+  world.completions.filter((c) =>
+    isLive(c) && c.taskId === taskId && c.weekKey === weekKey && c.gateReason !== 'daily-cap');
 
 export const openFailures = (world) => world.failures.filter((f) => f.resolvedAt === null);
 
 export const availableSkips = (world) =>
   world.skips.filter((s) => s.spentAt === null && s.lapsedAt === null);
 
+/** Stamped at completion, so retiring a task never rewrites a past streak. */
+const isAnchor = (c, cfg) => c.anchor ?? cfg.tasks[c.taskId]?.anchor === true;
+
 /** Did any anchor task get completed on this app-day? */
 export function anchoredOn(world, appDate, cfg) {
-  return completionsOnDay(world, appDate).some((c) => cfg.tasks[c.taskId]?.anchor === true);
+  return completionsOnDay(world, appDate).some((c) => isAnchor(c, cfg));
+}
+
+/** The first step of a sequence not yet done on this app-day, or null. */
+export function currentStep(world, task, appDate) {
+  const done = new Set(completionsOfTaskOnDay(world, task.id, appDate).map((c) => c.stepId));
+  return task.steps.find((s) => !done.has(s.id)) ?? null;
+}
+
+export function graceRemaining(world, weekKey, cfg) {
+  const used = (world.graceDays ?? []).filter((g) => g.weekKey === weekKey).length;
+  return Math.max(0, cfg.graceDaysPerWeek - used);
 }
 
 /** Bonus points already banked in a week — drives the weekly cap headroom. */
-export function bonusPointsAwardedInWeek(world, weekKey, cfg) {
+export function bonusPointsAwardedInWeek(world, weekKey) {
   return world.completions
-    .filter((c) => isLive(c) && c.weekKey === weekKey && cfg.tasks[c.taskId]?.type === 'bonus')
+    .filter((c) => isLive(c) && c.weekKey === weekKey && c.taskType === 'bonus')
     .reduce((sum, c) => sum + (c.pointsAwarded ?? 0), 0);
 }
 
 export function bonusHeadroom(world, weekKey, cfg) {
-  return Math.max(0, cfg.bonusWeeklyCap - bonusPointsAwardedInWeek(world, weekKey, cfg));
+  return Math.max(0, cfg.bonusWeeklyCap - bonusPointsAwardedInWeek(world, weekKey));
 }
 
 /* ------------------------------------------------------------------ *
@@ -200,99 +226,157 @@ function credit(world, amount) {
   return world;
 }
 
-/**
- * Apply a penalty against the floor and report what it ACTUALLY cost.
- * The gap between `penalty` and `actualDeduction` is why refunds use the
- * latter — refunding the config penalty at the floor would mint free points.
- */
-function debitWithFloor(world, penalty, cfg) {
-  const before = world.state.balance;
-  const after = Math.max(cfg.balanceFloor, before - penalty);
-  world.state.balance = after;
-  return before - after;
-}
-
 /* ------------------------------------------------------------------ *
  * Completing a task (tap time)                                        *
  * ------------------------------------------------------------------ */
+
+/**
+ * What the next completion of a task pays. The one place award rules live: the
+ * tap and the figure on the tile both come from here, so they cannot disagree.
+ */
+export function awardFor(world, task, appDate, weekKey, cfg) {
+  const tier = tierFor(world.state.currentStreak, cfg);
+  const doneToday = completionsOfTaskOnDay(world, task.id, appDate).length;
+
+  // Deferred to day close, when anchor status and weekly headroom are final.
+  if (task.type === 'bonus') return { points: null, gateReason: null };
+  if (task.type === 'sequence') {
+    return { points: award(Math.round(task.points / task.steps.length), tier), gateReason: null };
+  }
+  if (task.type === 'quota') {
+    if (task.dailyCap && doneToday >= task.dailyCap) return { points: 0, gateReason: 'daily-cap' };
+    const past = completionsOfTaskInWeek(world, task.id, weekKey).length >= task.target;
+    if (past && !task.extraEarnsPoints) return { points: 0, gateReason: 'over-target' };
+    const bonus = doneToday === 1 ? task.doubleDayBonus ?? 0 : 0;
+    return { points: award(task.points + bonus, tier), gateReason: null };
+  }
+  if (task.type === 'daily' && doneToday >= dailyTargetOf(task) && !task.extraEarnsPoints) {
+    return { points: 0, gateReason: 'over-target' };
+  }
+  // target, tracker and custom to-dos: the completion itself is what earns.
+  return { points: award(task.points, tier), gateReason: null };
+}
 
 /**
  * Record a completion. Callers must run rollover(world, now, cfg) first, so
  * that a tap after a day boundary lands in the new app-day with the closing
  * day already settled.
  *
- * Returns { ok, world, completion?, reason? }. Rejections are complete no-ops
- * and return the SAME world object.
+ * Returns { ok, world, completion?, milestones?, reason? }. Rejections are
+ * complete no-ops and return the SAME world object.
  */
-export function completeTask(world, { taskId, timestamp, value = null, poolLabel = null }, cfg) {
-  const task = cfg.tasks[taskId];
+export function completeTask(world, { taskId, timestamp, value = null, poolLabel = null, stepId = null }, cfg) {
+  const task = cfg.tasks[taskId] ?? customTask(world, taskId);
   if (!task) return { ok: false, reason: 'unknown-task', world };
 
   const appDate = appDateOf(timestamp, cfg);
   const weekKey = weekKeyOf(appDate, cfg);
   const tier = tierFor(world.state.currentStreak, cfg);
-  const doneToday = completionsOfTaskOnDay(world, taskId, appDate).length;
-  const doneThisWeek = completionsOfTaskInWeek(world, taskId, weekKey).length;
 
   // dailyCap is the one bonus limit knowable at tap time: it caps the number
   // of completions, not their points, so it needs no future knowledge.
-  if (task.type === 'bonus' && doneToday >= task.dailyCap) {
+  if (task.type === 'bonus' && completionsOfTaskOnDay(world, taskId, appDate).length >= task.dailyCap) {
     return { ok: false, reason: 'daily-cap', world };
   }
+  if (task.type === 'custom' && customDone(world, taskId)) return { ok: false, reason: 'already-done', world };
 
-  let pointsAwarded = null;
-  let gateReason = null;
-  let settledAt = timestamp;
-
-  if (task.type === 'bonus') {
-    // Deferred to day close, when anchor status and weekly headroom are final.
-    pointsAwarded = null;
-    settledAt = null;
-  } else if (task.type === 'quota') {
-    const past = doneThisWeek >= task.target;
-    if (past && !task.extraEarnsPoints) {
-      pointsAwarded = 0;
-      gateReason = 'over-target';
-    } else {
-      pointsAwarded = award(task.points, tier);
-    }
-  } else if (task.type === 'daily') {
-    const past = doneToday >= dailyTargetOf(task);
-    if (past && !task.extraEarnsPoints) {
-      pointsAwarded = 0;
-      gateReason = 'over-target';
-    } else {
-      pointsAwarded = award(task.points, tier);
-    }
-  } else {
-    // target and tracker: every completion earns; the recorded VALUE never
-    // affects points, penalties, streaks or multipliers.
-    pointsAwarded = award(task.points, tier);
+  let step = null;
+  if (task.type === 'sequence') {
+    step = currentStep(world, task, appDate);
+    if (!step) return { ok: false, reason: 'already-done', world };
+    // Naming the step makes a double-tap harmless: the second one is stale.
+    if (stepId && stepId !== step.id) return { ok: false, reason: 'not-the-current-step', world };
+    if (step.capture === 'number' && !Number.isFinite(value)) return { ok: false, reason: 'needs-a-number', world };
   }
 
+  const { points, gateReason } = awardFor(world, task, appDate, weekKey, cfg);
   const completion = {
     id: 'cmp:' + taskId + ':' + new Date(timestamp).toISOString(),
     taskId,
     taskType: task.type,
     label: task.label,
+    anchor: task.anchor === true,
     timestamp,
     appDate,
     weekKey,
-    pointsAwarded,
-    multiplierApplied: pointsAwarded ? tier.multiplier : null,
-    settledAt,
+    pointsAwarded: points,
+    multiplierApplied: points ? tier.multiplier : null,
+    settledAt: points === null ? null : timestamp,
     gateReason,
     value,
-    unit: task.unit ?? null,
+    unit: step?.unit ?? task.unit ?? null,
     poolLabel,
+    stepId: step?.id ?? null,
     voidedAt: null,
     voidedRefund: null,
   };
 
   const next = clone(world);
   next.completions = [...next.completions, completion];
-  if (pointsAwarded) credit(next, pointsAwarded);
-  return { ok: true, world: next, completion };
+  if (points) credit(next, points);
+  // A sequence keeps its timer until the last step; everything else is done.
+  if (next.state.activeTimer?.taskId === taskId && !(step && currentStep(next, task, appDate))) {
+    next.state.activeTimer = null;
+  }
+  return { ok: true, world: next, completion, milestones: milestonesOf(world, next, completion, cfg) };
+}
+
+/* ------------------------------------------------------------------ *
+ * The Start timer                                                     *
+ * ------------------------------------------------------------------ */
+
+/** Stores WHEN it started, never a count, so reload and app close cost nothing. */
+export function startTimer(world, taskId, nowMs, cfg) {
+  if (!cfg.tasks[taskId]) return { ok: false, reason: 'unknown-task', world };
+  const next = clone(world);
+  next.state.activeTimer = { taskId, startedAt: nowMs };
+  return { ok: true, world: next };
+}
+
+/** Stopping is free: no record, no penalty, no trace. */
+export function stopTimer(world) {
+  const next = clone(world);
+  next.state.activeTimer = null;
+  return { ok: true, world: next };
+}
+
+/* ------------------------------------------------------------------ *
+ * Custom to-dos                                                       *
+ * ------------------------------------------------------------------ */
+
+/** A to-do in the shape of a task, so completing one is not a special case. */
+function customTask(world, id) {
+  const row = (world.customTasks ?? []).find((t) => t.id === id);
+  return row && { id, type: 'custom', label: row.label, points: row.points, anchor: false };
+}
+
+/** Derived, so an undo reopens a to-do without touching its row. */
+export const customDone = (world, id) => world.completions.some((c) => isLive(c) && c.taskId === id);
+
+export const activeCustomTasks = (world) =>
+  (world.customTasks ?? []).filter((t) => !customDone(world, t.id));
+
+/** Add a to-do, or edit the one named by `id`. */
+export function saveCustomTask(world, { id = null, label, points, note = '' }, nowMs, cfg) {
+  const { minPoints, maxPoints, maxActive } = cfg.customTasks;
+  const name = String(label ?? '').trim();
+  if (!name) return { ok: false, reason: 'needs-a-label', world };
+  if (!Number.isInteger(points) || points < minPoints || points > maxPoints) {
+    return { ok: false, reason: 'points-out-of-range', world };
+  }
+  const fields = { label: name, points, note: String(note ?? '').trim() || null };
+
+  const next = clone(world);
+  if (id) {
+    if (!next.customTasks.some((t) => t.id === id)) return { ok: false, reason: 'not-found', world };
+    next.customTasks = replaceById(next.customTasks, id, { ...fields, editedAt: nowMs });
+  } else {
+    if (activeCustomTasks(world).length >= maxActive) return { ok: false, reason: 'max-active', world };
+    next.customTasks.push({
+      id: 'custom:' + new Date(nowMs).toISOString(), ...fields, createdAt: nowMs, editedAt: null,
+    });
+  }
+  return { ok: true, world: next };
 }
 
 /* ------------------------------------------------------------------ *
@@ -378,14 +462,14 @@ export function undoCompletion(world, completionId, nowMs, cfg) {
  * whichever Sunday closed it. A replay that re-derives the same id is a no-op
  * rather than a duplicate, and never deducts twice.
  */
-function writeFailure(world, { task, kind, incurredAppDate, incurredWeekKey, at }, cfg) {
+function writeFailure(world, { task, kind, incurredAppDate, incurredWeekKey, at, penalty = task.penalty }) {
   const scope = kind === 'quota' ? incurredWeekKey : incurredAppDate;
   const prefix = 'fail:' + task.id + ':' + scope + ':';
   const n = world.failures.filter((f) => f.id.startsWith(prefix)).length;
   const id = prefix + n;
   if (world.failures.some((f) => f.id === id)) return world;
 
-  const actualDeduction = debitWithFloor(world, task.penalty, cfg);
+  world.state.balance -= penalty;
   world.failures = [
     ...world.failures,
     {
@@ -397,8 +481,10 @@ function writeFailure(world, { task, kind, incurredAppDate, incurredWeekKey, at 
       incurredWeekKey,
       // Live from now until the boundary that ends the FOLLOWING week.
       redeemThroughWeekKey: weekKeyAfter(incurredWeekKey),
-      penalty: task.penalty,
-      actualDeduction,
+      penalty,
+      // What a skip refunds. Rows from before stage 7 can be lower than their
+      // penalty, because the old floor absorbed part of the hit.
+      actualDeduction: penalty,
       createdAt: at,
       resolvedAt: null,
       resolvedVia: null,
@@ -464,7 +550,7 @@ export function spendSkip(world, failureId, nowMs) {
     spentAt: nowMs,
     spentOnFailureId: failure.id,
   });
-  // Refund exactly what the miss cost, never the configured penalty.
+  // Refund exactly what the miss cost, read off the row.
   credit(next, failure.actualDeduction);
   return { ok: true, world: next, refunded: failure.actualDeduction, skipId: skip.id };
 }
@@ -511,7 +597,9 @@ export function settleDayClose(world, closingAppDate, boundaryInstant, cfg) {
     const task = cfg.tasks[c.taskId];
     let pts = 0;
     let gateReason = null;
-    if (cfg.bonusRequiresAnchor && !anchored) {
+    if (!task) {
+      gateReason = 'task-retired'; // tapped, then cut from config before the day closed
+    } else if (cfg.bonusRequiresAnchor && !anchored) {
       gateReason = 'anchor-missing';
     } else {
       const full = award(task.points, tier);
@@ -536,9 +624,23 @@ export function settleDayClose(world, closingAppDate, boundaryInstant, cfg) {
       writeFailure(
         next,
         { task, kind: 'daily', incurredAppDate: D, incurredWeekKey: weekKey, at: boundaryInstant },
-        cfg,
       );
     }
+  }
+  // A part-done sequence keeps what it earned and fails only what is left.
+  for (const task of tasksOfType(cfg, 'sequence')) {
+    if (!isRostered(task, weekday)) continue;
+    const done = new Set(completionsOfTaskOnDay(next, task.id, D).map((c) => c.stepId));
+    const missing = task.steps.filter((s) => !done.has(s.id)).length;
+    if (!missing) continue;
+    writeFailure(next, {
+      task,
+      kind: 'sequence',
+      incurredAppDate: D,
+      incurredWeekKey: weekKey,
+      at: boundaryInstant,
+      penalty: Math.round((task.penalty * missing) / task.steps.length),
+    });
   }
 
   // --- 3. week close -------------------------------------------------------
@@ -557,7 +659,6 @@ export function settleDayClose(world, closingAppDate, boundaryInstant, cfg) {
         writeFailure(
           next,
           { task, kind: 'quota', incurredAppDate: D, incurredWeekKey: weekKey, at: boundaryInstant },
-          cfg,
         );
       }
     }
@@ -624,7 +725,18 @@ export function settleDayClose(world, closingAppDate, boundaryInstant, cfg) {
   }
 
   // --- 4. streak, last -----------------------------------------------------
-  next.state.currentStreak = anchored ? next.state.currentStreak + 1 : 0;
+  if (anchored) {
+    next.state.currentStreak += 1;
+  } else if (next.state.currentStreak > 0 && graceRemaining(next, weekKey, cfg) > 0) {
+    // Held, not advanced. Automatic and silent; nobody is asked.
+    next.graceDays = [...next.graceDays, {
+      id: 'grace:' + D, appDate: D, weekKey, at: boundaryInstant, streakHeld: next.state.currentStreak,
+    }];
+  } else {
+    next.state.currentStreak = 0;
+  }
+  // A timer forgotten overnight must not hide the morning's card.
+  next.state.activeTimer = null;
   next.state.lastSettledAppDate = D;
   return next;
 }
@@ -663,34 +775,101 @@ export function rollover(world, nowMs, cfg) {
 function anchoredDays(world, cfg) {
   const days = new Set();
   for (const c of world.completions) {
-    if (!isLive(c)) continue;
-    if (cfg.tasks[c.taskId]?.anchor === true) days.add(c.appDate);
+    if (isLive(c) && isAnchor(c, cfg)) days.add(c.appDate);
   }
   return [...days].sort();
 }
 
 /**
  * Walk the anchored days and emit every unbroken run as
- * { start, end, length }. A gap of one calendar day ends a run — the same
- * rule settlement uses when it resets the streak at a day close.
+ * { start, end, length }. A gap ends a run unless every day in it was a grace
+ * day — the same rule settlement uses. `length` counts anchored days only, so
+ * it matches the streak, which a grace day holds rather than advances.
  */
 export function streakRuns(world, cfg) {
   const days = anchoredDays(world, cfg);
+  const held = new Set((world.graceDays ?? []).map((g) => g.appDate));
   const runs = [];
-  let start = null;
-  let previous = null;
 
   for (const day of days) {
-    if (previous && addDays(previous, 1) === day) {
-      previous = day;
-      continue;
+    const run = runs.at(-1);
+    let expected = run && addDays(run.end, 1);
+    while (held.has(expected) && expected < day) expected = addDays(expected, 1);
+    if (run && expected === day) {
+      run.end = day;
+      run.length += 1;
+    } else {
+      runs.push({ start: day, end: day, length: 1 });
     }
-    if (start) runs.push({ start, end: previous, length: daysBetween(start, previous) + 1 });
-    start = day;
-    previous = day;
   }
-  if (start) runs.push({ start, end: previous, length: daysBetween(start, previous) + 1 });
   return runs;
+}
+
+/**
+ * Net points per week: what was earned, less what the misses cost, plus
+ * whatever skips handed back.
+ */
+function weekNets(world) {
+  const weeks = new Map();
+  const weekOf = (key) => {
+    if (!weeks.has(key)) weeks.set(key, { weekKey: key, earned: 0, penalised: 0, refunded: 0 });
+    return weeks.get(key);
+  };
+  for (const c of world.completions) {
+    if (isLive(c)) weekOf(c.weekKey).earned += c.pointsAwarded ?? 0;
+  }
+  for (const f of world.failures) {
+    const week = weekOf(f.incurredWeekKey);
+    week.penalised += f.actualDeduction;
+    if (f.resolvedVia === 'skip') week.refunded += f.actualDeduction;
+  }
+  return [...weeks.values()].map((w) => ({ ...w, net: w.earned - w.penalised + w.refunded }));
+}
+
+const longestOf = (runs) => Math.max(0, ...runs.map((r) => r.length));
+
+/**
+ * What this completion just achieved, by comparing the world either side of it.
+ *
+ * The streak only moves at a day close, when nobody is looking, so a tier-up is
+ * reported on the first completion of the day after: rewards fire on finishing
+ * something, never on opening the app.
+ */
+export function milestonesOf(before, after, completion, cfg) {
+  const out = [];
+  const { appDate: day, weekKey, taskId } = completion;
+  const streak = before.state.currentStreak;
+
+  const firstToday = !before.completions.some((c) => c.appDate === day);
+  if (firstToday && streak > 0 && anchoredOn(before, addDays(day, -1), cfg)) {
+    const tier = tierFor(streak, cfg);
+    if (tier.name !== tierFor(streak - 1, cfg).name) {
+      const top = cfg.streak.tiers.at(-1);
+      const firstEver = tier.name === top.name && longestOf(streakRuns(before, cfg).slice(0, -1)) < top.at;
+      out.push({ kind: firstEver ? 'first-top-tier' : 'tier-up', label: tier.name });
+    }
+  }
+
+  const task = cfg.tasks[taskId];
+  if (task?.type === 'quota') {
+    const count = (w) => completionsOfTaskInWeek(w, taskId, weekKey).length;
+    if (count(before) < task.target && count(after) >= task.target) {
+      out.push({ kind: 'quota', label: task.label, target: task.target });
+    }
+  }
+
+  // Records fire on the day they are passed, not on every day after.
+  if (!anchoredOn(before, day, cfg) && anchoredOn(after, day, cfg)) {
+    const runs = streakRuns(after, cfg);
+    const best = longestOf(runs.slice(0, -1));
+    if (best > 0 && runs.at(-1).length === best + 1) out.push({ kind: 'streak-record', days: best + 1 });
+  }
+  const netOf = (w) => weekNets(w).find((x) => x.weekKey === weekKey)?.net ?? 0;
+  const bestOther = Math.max(0, ...weekNets(after).filter((w) => w.weekKey !== weekKey).map((w) => w.net));
+  if (bestOther > 0 && netOf(before) <= bestOther && netOf(after) > bestOther) {
+    out.push({ kind: 'best-week', net: netOf(after) });
+  }
+  return out;
 }
 
 /**
@@ -717,28 +896,14 @@ export function records(world, cfg) {
     if (run.length >= beyondAt) longestTop = Math.max(longestTop, run.length - beyondAt + 1);
   }
 
-  // Best week by net points: what was earned, less what the misses cost,
-  // plus whatever skips handed back.
-  const weeks = new Map();
-  const weekOf = (key) => {
-    if (!weeks.has(key)) weeks.set(key, { weekKey: key, earned: 0, penalised: 0, refunded: 0 });
-    return weeks.get(key);
-  };
-  for (const c of world.completions) {
-    if (isLive(c)) weekOf(c.weekKey).earned += c.pointsAwarded ?? 0;
-  }
-  for (const f of world.failures) {
-    const week = weekOf(f.incurredWeekKey);
-    week.penalised += f.actualDeduction;
-    if (f.resolvedVia === 'skip') week.refunded += f.actualDeduction;
-  }
   let bestWeek = null;
-  for (const week of weeks.values()) {
-    const net = week.earned - week.penalised + week.refunded;
-    if (!bestWeek || net > bestWeek.net) bestWeek = { ...week, net };
-  }
+  for (const week of weekNets(world)) if (!bestWeek || week.net > bestWeek.net) bestWeek = week;
 
   const current = world.state.currentStreak;
+  // A day anchored but not yet closed already extends the run, so comparing the
+  // settled streak alone would call today's own progress a record to chase.
+  const last = runs.at(-1);
+  const live = last && last.end > (world.state.lastSettledAppDate ?? '') ? last.length : current;
   return {
     longestStreak: {
       days: longest.length,
@@ -751,8 +916,8 @@ export function records(world, cfg) {
     bestWeek,
     current,
     // The gap, stated plainly: positive means there is a record to beat.
-    behindRecordBy: Math.max(0, longest.length - current),
-    isRecordNow: current > 0 && current >= longest.length,
+    behindRecordBy: Math.max(0, longest.length - live),
+    isRecordNow: live > 0 && live >= longest.length,
   };
 }
 
@@ -775,7 +940,7 @@ export function pendingSummary(world, nowMs, cfg) {
   const unsettled = completionsOnDay(world, appDate).filter(
     (c) => c.taskType === 'bonus' && c.pointsAwarded === null,
   );
-  const pending = unsettled.reduce((sum, c) => sum + award(cfg.tasks[c.taskId].points, tier), 0);
+  const pending = unsettled.reduce((sum, c) => sum + award(cfg.tasks[c.taskId]?.points ?? 0, tier), 0);
   const anchoredToday = anchoredOn(world, appDate, cfg);
   return {
     appDate,
@@ -791,10 +956,9 @@ export function pendingSummary(world, nowMs, cfg) {
 /**
  * Open failures collapsed for display.
  *
- * Grouped on (taskId, penalty, actualDeduction) — actualDeduction is part of
- * the key, not just the sort, because two misses of the same task differ once
- * the floor has clamped one, and rows in a group must be interchangeable when
- * a skip is spent against one of them. Sorted by what a skip actually returns.
+ * Grouped on (taskId, penalty, actualDeduction), because rows in a group must
+ * be interchangeable when a skip is spent against one of them: a part-done
+ * launch costs less than a missed one, and old rows may carry a floor clamp. Sorted by what a skip actually returns.
  */
 export function groupedFailures(world) {
   const groups = new Map();
@@ -825,16 +989,3 @@ export function groupedFailures(world) {
     );
 }
 
-/** Full dump for the JSON export — every store, in full. */
-export function exportAll(world, cfg) {
-  return {
-    exportedFrom: 'TrackerApp',
-    state: world.state,
-    completions: world.completions,
-    failures: world.failures,
-    skips: world.skips,
-    missedTargets: world.missedTargets,
-    archive: world.archive ?? [],
-    configSnapshot: cfg,
-  };
-}

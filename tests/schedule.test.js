@@ -13,6 +13,12 @@ import { at, cfg } from './helpers.js';
 
 const schedule = JSON.parse(readFileSync(new URL('../schedule.json', import.meta.url), 'utf8'));
 
+/** The shipped schedule ends by 11pm; the 24+ notation still has to work. */
+const late = {
+  categories: schedule.categories,
+  days: { mon: [['23:30', '24:30', 'Night work', 'jobs', ''], ['24:30', '25:30', 'Wind down', 'life', '']] },
+};
+
 const MON = '2026-09-07'; // a Monday
 const TUE = '2026-09-08';
 const WED = '2026-09-09';
@@ -32,17 +38,16 @@ test('a 24:30 block parses as 12:30am and sorts after a 23:00 block', () => {
   assert.equal(formatClock(720), '12:00pm');
   assert.equal(formatClock(1380), '11:00pm');
 
-  // And in a real day: Monday ends 23:30 → 24:30 → 25:30.
-  const blocks = blocksForDay(schedule, MON, cfg);
-  const tail = blocks.slice(-2);
-  assert.deepEqual(tail.map((b) => b.label), ['Apply for jobs', 'Wind down']);
+  // And in a day that runs 23:30 → 24:30 → 25:30.
+  const tail = blocksForDay(late, MON, cfg);
+  assert.deepEqual(tail.map((b) => b.label), ['Night work', 'Wind down']);
   assert.equal(tail[1].timeRange, '12:30am – 1:30am');
   assert.ok(tail[1].pastMidnight);
   assert.ok(tail[1].start > tail[0].start, 'and it really is later in absolute time');
 });
 
 test('a past-midnight block resolves to the following calendar morning', () => {
-  const blocks = blocksForDay(schedule, MON, cfg);
+  const blocks = blocksForDay(late, MON, cfg);
   const windDown = blocks.at(-1);
   // 24:30 on Monday is 00:30 on Tuesday.
   assert.equal(windDown.start, at(TUE, 0, 30));
@@ -64,7 +69,7 @@ test('blocks always come back in chronological order', () => {
 
 test('at 1am the schedule is still yesterday’s, because the app-day has not turned', () => {
   // 1am on Tuesday is inside Monday's app-day (the boundary is 02:00).
-  const view = scheduleView(schedule, at(TUE, 1, 0), cfg);
+  const view = scheduleView(late, at(TUE, 1, 0), cfg);
   assert.equal(view.appDate, MON, 'the app-day, not the wall-clock date');
   assert.equal(view.weekday, 'mon', 'and therefore Monday’s blocks');
   assert.equal(view.isToday, true, 'it is still "today" as far as the app is concerned');
@@ -115,17 +120,17 @@ test('the current block is identified at a boundary instant', () => {
 });
 
 test('a gap reports open time and names what is next', () => {
-  // Tuesday has nothing between 22:45 (edit video ends) and 23:30.
-  const blocks = blocksForDay(schedule, TUE, cfg);
-  const edit = blocks.find((b) => b.label === 'Edit video');
-  const inGap = scheduleForDay(schedule, TUE, edit.end + 5 * 60000, cfg);
+  // Wednesday has nothing between 08:00 (the walk ends) and 08:30.
+  const blocks = blocksForDay(schedule, WED, cfg);
+  const walk = blocks.find((b) => b.label === 'Walk / mobility');
+  const inGap = scheduleForDay(schedule, WED, walk.end + 5 * 60000, cfg);
 
   assert.equal(inGap.current, null, 'nothing is running');
   assert.ok(inGap.gap, 'so the gap is reported');
-  assert.equal(inGap.gap.nextLabel, 'Apply for jobs');
-  assert.equal(inGap.gap.untilLabel, '11:30pm');
-  assert.equal(inGap.gap.remainingLabel, '40 min');
-  assert.equal(inGap.next.label, 'Apply for jobs');
+  assert.equal(inGap.gap.nextLabel, 'Shower · change');
+  assert.equal(inGap.gap.untilLabel, '8:30am');
+  assert.equal(inGap.gap.remainingLabel, '25 min');
+  assert.equal(inGap.next.label, 'Shower · change');
 });
 
 test('before the first block and after the last, the day is not "in progress"', () => {

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { IDBFactory } from 'fake-indexeddb';
 
-import { DB_VERSION, loadWorld, openDatabase, readMeta } from '../js/db.js';
+import { DB_VERSION, STORES, loadWorld, openDatabase, readMeta } from '../js/db.js';
 import {
   completeTaskAction,
   exportTracker,
@@ -80,18 +80,48 @@ test('existing redemption rows survive the schema bump into archive', async () =
   assert.ok(dump.archive.every((a) => a.row.itemName));
 });
 
-test('a fresh v2 database has an empty archive and no redemptions store', async () => {
+test('v2 → v3 keeps every row and stamps the anchors config no longer knows', async () => {
   const factory = new IDBFactory();
-  const { db, world } = await openTracker(factory, cfg, at(WEEK1, 7), { name: 'fresh-v2' });
+  const name = 'migrate-v2';
+  const v2 = await new Promise((resolve, reject) => {
+    const req = factory.open(name, 2);
+    req.onupgradeneeded = () => {
+      for (const [store, def] of Object.entries(STORES)) {
+        if (store !== 'customTasks' && store !== 'graceDays') req.result.createObjectStore(store, { keyPath: def.keyPath });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  const rows = [
+    { id: 'c1', taskId: 'certs', appDate: '2026-08-31', weekKey: '2026-08-31', timestamp: 1, pointsAwarded: 12 },
+    { id: 'c2', taskId: 'pray', appDate: '2026-09-01', weekKey: '2026-08-31', timestamp: 2, pointsAwarded: 10 },
+  ];
+  const tx = v2.transaction(['completions', 'state'], 'readwrite');
+  for (const row of rows) tx.objectStore('completions').put(row);
+  tx.objectStore('state').put({ id: 'app', balance: 22, currentStreak: 1, lastProcessedTimestamp: 1 });
+  await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); });
+  v2.close();
+
+  const world = await loadWorld(await openDatabase(factory, name));
+  assert.deepEqual(world.completions, [{ ...rows[0], anchor: true }, rows[1]]);
+  assert.equal(world.state.balance, 22);
+  assert.deepEqual([world.customTasks, world.graceDays], [[], []]);
+});
+
+test('a fresh database has an empty archive and no redemptions store', async () => {
+  const factory = new IDBFactory();
+  const { db, world } = await openTracker(factory, cfg, at(WEEK1, 7), { name: 'fresh' });
   assert.ok(!db.objectStoreNames.contains('redemptions'));
   assert.deepEqual(world.archive, []);
 });
 
 /* ------------------------------------------------------------------ *
- * The single-use reset                                                *
+ * The reset allowance                                                 *
  * ------------------------------------------------------------------ */
 
-test('reset preserves resetsUsed through the wipe and refuses a second use', async () => {
+test('reset preserves resetsUsed through the wipe and refuses past the allowance', async () => {
+  const cfg = makeConfig((raw) => { raw.resetsAllowed = 1; });
   const factory = new IDBFactory();
   const name = 'single-use';
   const db = await livedIn(name, factory);
@@ -142,6 +172,19 @@ test('the allowance comes from config, not from code', async () => {
   assert.equal(third.ok, false, 'and no more than two');
 });
 
+test('resetsAllowed of null is unlimited, and every use is still counted', async () => {
+  assert.equal(cfg.resetsAllowed, null, 'the shipped config');
+  const factory = new IDBFactory();
+  const name = 'unlimited';
+  let db = await livedIn(name, factory);
+  for (let used = 1; used <= 5; used += 1) {
+    const res = await resetEverything(factory, cfg, at('2026-09-12', 10), { db, name });
+    assert.equal(res.ok, true);
+    assert.equal(res.meta.resetsUsed, used);
+    db = res.db;
+  }
+});
+
 test('resetsAllowed of 0 refuses from the start', async () => {
   const never = makeConfig((raw) => { raw.resetsAllowed = 0; });
   const factory = new IDBFactory();
@@ -166,7 +209,7 @@ test('the export still dumps every store, archive and meta included', async () =
   const reopened = await openDatabase(factory, name);
   const dump = await exportTracker(reopened, cfg, at('2026-09-12', 11));
 
-  for (const store of ['completions', 'failures', 'skips', 'missedTargets', 'archive', 'meta', 'state']) {
+  for (const store of ['completions', 'failures', 'skips', 'missedTargets', 'archive', 'customTasks', 'graceDays', 'meta', 'state']) {
     assert.ok(Array.isArray(dump[store]), `${store} is missing from the export`);
   }
   assert.equal(dump.meta.length, 1, 'and meta carries the reset count out with it');

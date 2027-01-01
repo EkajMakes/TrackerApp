@@ -28,7 +28,10 @@ import {
   completeTask,
   createWorld,
   rollover as settleForward,
+  saveCustomTask,
   spendSkip,
+  startTimer,
+  stopTimer,
   undoCompletion,
 } from './scoring.js';
 
@@ -47,14 +50,13 @@ export async function openTracker(factory, cfg, nowMs, options = {}) {
 }
 
 /**
- * The single-use reset: wipe every store and come back as a fresh install.
+ * The reset: wipe every store and come back as a fresh install.
  *
  * The one named exception to never-delete, and narrowly scoped because of it:
  *
  *  - `resetsUsed` is read BEFORE the wipe and written back AFTER, into the
- *    `meta` store of the re-created database. A counter living inside the data
- *    being erased would reset itself, which would make "single use" a lie;
- *  - the allowance comes from `config.resetsAllowed`, never hardcoded;
+ *    `meta` store of the re-created database, so resets stay counted;
+ *  - the allowance comes from `config.resetsAllowed`; null means unlimited;
  *  - callers must have taken an export first — enforced in the UI, since only
  *    it can know the download actually completed.
  *
@@ -62,7 +64,7 @@ export async function openTracker(factory, cfg, nowMs, options = {}) {
  */
 export async function resetEverything(factory, cfg, nowMs, options = {}) {
   const name = options.name ?? DB_NAME;
-  const allowed = cfg.resetsAllowed ?? 0;
+  const allowed = cfg.resetsAllowed ?? Infinity;
 
   const existing = options.db ?? (await openDatabase(factory, name, options.version));
   const meta = await readMeta(existing);
@@ -133,6 +135,19 @@ export function completeTaskAction(db, cfg, nowMs, entry) {
 
 export function spendSkipAction(db, cfg, nowMs, failureId) {
   return withRollover(db, cfg, nowMs, (world) => spendSkip(world, failureId, nowMs));
+}
+
+export function startTimerAction(db, cfg, nowMs, taskId) {
+  return withRollover(db, cfg, nowMs, (world) => startTimer(world, taskId, nowMs, cfg));
+}
+
+export function stopTimerAction(db, cfg, nowMs) {
+  return withRollover(db, cfg, nowMs, stopTimer);
+}
+
+/** Add a to-do, or edit one when `entry.id` is set. */
+export function saveCustomTaskAction(db, cfg, nowMs, entry) {
+  return withRollover(db, cfg, nowMs, (world) => saveCustomTask(world, entry, nowMs, cfg));
 }
 
 /**

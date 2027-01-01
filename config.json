@@ -1,130 +1,101 @@
 {
-  "_comment": "Habit tracker economy. Points are a score, not currency — there is no shop. The streak ladder is the reward. Rule: penalty always equals points for quota and daily tasks.",
+  "_comment": "Habit tracker, post-graduation. Points are a score, not currency. No floor — deficits accumulate and stay visible. Penalty = round(points * penaltyRatio).",
 
   "dayBoundary": { "hour": 2, "timezone": "America/Chicago" },
   "weekStart": "monday",
 
-  "balanceFloor": -500,
+  "balanceFloor": null,
+  "penaltyRatio": 0.5,
   "bonusWeeklyCap": 120,
   "bonusRequiresAnchor": true,
   "skipsPerWeek": 5,
   "skipsRollOver": false,
   "undosPerDay": 3,
-  "resetsAllowed": 1,
+  "resetsAllowed": null,
+  "graceDaysPerWeek": 1,
 
   "tasks": {
-    "class": {
-      "label": "Go to Class",
-      "type": "quota",
-      "target": 4,
-      "points": 25,
-      "penalty": 25,
-      "days": ["mon", "wed", "thu", "fri"],
-      "anchor": true
+    "launch": {
+      "label": "Morning Launch",
+      "type": "sequence",
+      "points": 18,
+      "days": "all",
+      "anchor": false,
+      "scheduleBlock": "06:45",
+      "steps": [
+        { "id": "weigh",    "label": "Weigh in",  "capture": "number", "unit": "lbs" },
+        { "id": "meditate", "label": "Meditate",  "minutes": 10 },
+        { "id": "pray",     "label": "Pray",      "minutes": 10 }
+      ]
     },
     "gym": {
-      "label": "Go to Gym",
+      "label": "Gym",
       "type": "quota",
       "target": 5,
-      "points": 15,
-      "penalty": 15,
+      "points": 25,
       "days": "all",
-      "anchor": true
+      "anchor": true,
+      "scheduleBlock": "07:00"
+    },
+    "ccna": {
+      "label": "CCNA Study",
+      "type": "quota",
+      "target": 6,
+      "points": 25,
+      "days": "all",
+      "anchor": true,
+      "extraEarnsPoints": true,
+      "dailyCap": 2,
+      "doubleDayBonus": 15,
+      "scheduleBlock": "09:45"
     },
     "content": {
       "label": "Post Content Video",
       "type": "quota",
       "target": 5,
-      "points": 15,
-      "penalty": 15,
+      "points": 22,
       "days": "all",
       "anchor": true,
-      "extraEarnsPoints": true
-    },
-    "certs": {
-      "label": "Study for CCNA",
-      "type": "quota",
-      "target": 5,
-      "points": 12,
-      "penalty": 12,
-      "days": "all",
-      "anchor": true
-    },
-    "pray": {
-      "label": "Pray",
-      "type": "daily",
-      "dailyTarget": 1,
-      "points": 10,
-      "penalty": 10,
-      "days": "all",
-      "anchor": false
+      "extraEarnsPoints": true,
+      "scheduleBlock": "12:45"
     },
     "jobs": {
       "label": "Apply for Jobs",
       "type": "daily",
       "dailyTarget": 1,
-      "points": 15,
-      "penalty": 15,
-      "days": "all",
-      "anchor": true
-    },
-    "weight": {
-      "label": "Log Weight",
-      "type": "daily",
-      "dailyTarget": 1,
-      "points": 5,
-      "penalty": 5,
-      "days": "all",
-      "anchor": false,
-      "unit": "lbs"
-    },
-
-    "stream": {
-      "label": "Stream",
-      "type": "target",
-      "target": 3,
       "points": 20,
-      "targetBonus": 40,
       "days": "all",
       "anchor": true,
-      "dayFlags": {
-        "mon": "early",
-        "tue": "prime",
-        "thu": "early",
-        "fri": "early"
+      "scheduleBlock": "13:00"
+    },
+    "focus": {
+      "label": "Day Focus Block",
+      "type": "daily",
+      "dailyTarget": 1,
+      "points": 20,
+      "days": "all",
+      "anchor": true,
+      "scheduleBlock": "15:00",
+      "dayLabels": {
+        "mon": "Film & script",
+        "tue": "Edit & queue",
+        "wed": "Admin & catch-up",
+        "thu": "CCNA deep lab",
+        "fri": "Cut stream clips",
+        "sat": "Business side",
+        "sun": "Reset & plan"
       }
     },
-    "study": {
-      "label": "Study for Classes",
-      "type": "target",
-      "target": 5,
-      "points": 12,
-      "targetBonus": 30,
-      "days": "all",
-      "anchor": true
+    "stream": {
+      "label": "Stream",
+      "type": "quota",
+      "target": 6,
+      "points": 18,
+      "days": ["mon", "tue", "wed", "thu", "fri", "sat"],
+      "anchor": true,
+      "scheduleBlock": "19:00"
     },
 
-    "house": {
-      "label": "Helping Around House",
-      "type": "bonus",
-      "points": 20,
-      "dailyCap": 1,
-      "days": ["sat", "sun"]
-    },
-    "stockpile": {
-      "label": "Stockpile Videos",
-      "type": "bonus",
-      "points": 12,
-      "dailyCap": 2,
-      "days": ["sat", "sun"]
-    },
-    "volleyball": {
-      "label": "Play Volleyball",
-      "type": "bonus",
-      "points": 10,
-      "dailyCap": 1,
-      "days": ["sun"]
-    },
     "read": {
       "label": "Read",
       "type": "bonus",
@@ -138,32 +109,30 @@
       "points": 5,
       "dailyCap": 3,
       "days": "all",
-      "pool": [
-        "Clean room",
-        "Fold clothes",
-        "Wash clothes",
-        "Dishes",
-        "Trash"
-      ]
+      "pool": ["Clean room", "Fold clothes", "Wash clothes", "Dishes", "Trash"]
     }
+  },
+
+  "customTasks": {
+    "_comment": "User-created to-dos live in the customTasks store, not here. These are the limits the UI enforces.",
+    "minPoints": 5,
+    "maxPoints": 100,
+    "maxActive": 12,
+    "penalized": false
   },
 
   "streak": {
     "rule": "consecutive days with at least one anchor task completed",
     "tiers": [
-      { "at": 0, "name": "Cold",         "multiplier": 1.00, "color": "#6b7280" },
-      { "at": 1, "name": "Spark",        "multiplier": 1.05, "color": "#fbbf24" },
-      { "at": 2, "name": "Embers",       "multiplier": 1.10, "color": "#f59e0b" },
-      { "at": 3, "name": "Blaze",        "multiplier": 1.15, "color": "#f97316" },
-      { "at": 4, "name": "Burning",      "multiplier": 1.20, "color": "#ea580c" },
-      { "at": 5, "name": "Inferno",      "multiplier": 1.30, "color": "#dc2626" },
-      { "at": 6, "name": "Primal Burn",  "multiplier": 1.40, "color": "#b91c1c" },
-      { "at": 7, "name": "Conflagration","multiplier": 1.50, "color": "#7c3aed" }
+      { "at": 0, "name": "Cold",          "multiplier": 1.00, "color": "#64748b", "fx": "none"   },
+      { "at": 1, "name": "Spark",         "multiplier": 1.05, "color": "#fbbf24", "fx": "spark"  },
+      { "at": 2, "name": "Embers",        "multiplier": 1.10, "color": "#f59e0b", "fx": "ember"  },
+      { "at": 3, "name": "Blaze",         "multiplier": 1.15, "color": "#f97316", "fx": "flicker"},
+      { "at": 4, "name": "Burning",       "multiplier": 1.20, "color": "#ea580c", "fx": "flames" },
+      { "at": 5, "name": "Inferno",       "multiplier": 1.30, "color": "#dc2626", "fx": "roar"   },
+      { "at": 6, "name": "Primal Burn",   "multiplier": 1.40, "color": "#b91c1c", "fx": "storm"  },
+      { "at": 7, "name": "Conflagration", "multiplier": 1.50, "color": "#7c3aed", "fx": "raging" }
     ],
-    "beyondTopTier": {
-      "perDay": 0.02,
-      "max": 2.50,
-      "label": "Conflagration"
-    }
+    "beyondTopTier": { "perDay": 0.02, "max": 2.50, "label": "Conflagration" }
   }
 }

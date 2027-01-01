@@ -5,10 +5,8 @@ node_modules/
 # browser is pointed at, and this repo is public. Never commit one.
 tracker-export-*.json
 
-# personal photographs — this repo is public. The gallery reads whatever is in
-# assets/motivation/ on the device that builds it; the images themselves are
-# deliberately not published. assets/manifest.json is still tracked so the app
-# has an index, and a missing file simply renders no gallery.
+# personal photographs — this repo is public. Nothing reads these since stage 7,
+# but the files are still on disk and must never be published.
 assets/motivation/
 
 # local browser profiles and scratch output from driving the app

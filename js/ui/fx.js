@@ -211,7 +211,7 @@ export function createFx(canvas, { win = window, doc = document, onLive = () => 
   });
   reduced.addEventListener?.('change', sync);
   for (const type of ['pointerdown', 'scroll', 'keydown']) {
-    doc.addEventListener(type, touch, { passive: true });
+    doc.addEventListener(type, touch, { passive: true, capture: true });
   }
 
   return {

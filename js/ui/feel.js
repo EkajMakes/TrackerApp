@@ -10,7 +10,7 @@ import { clear, el } from './dom.js';
 export const COLLAPSE_MS = 300;
 const ROLL_MS = 360;
 
-const still = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? false;
+export const still = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? false;
 
 /** Feature-checked: iOS Safari has no Vibration API and simply does nothing. */
 export function buzz(pattern) {

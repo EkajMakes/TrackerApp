@@ -6,21 +6,50 @@
  */
 
 import { clear, el } from './dom.js';
-import { createCounter } from './feel.js';
+import { createCounter, still } from './feel.js';
 
 let counter = null;
 
+const TYPE_MS = 70;
+let heroKey = null;
+let typing = 0;
+
 /** The tier is the headline: the number that only moves when the streak does. */
-export function renderHero(hero, header, { small }) {
+export function renderHero(hero, header, { small, greeting }) {
   hero.classList.toggle('is-small', small);
   hero.dataset.fx = header.fx;
   hero.style.setProperty('--tier', header.tierColor ?? '#64748b');
+  // Rebuilt only when the words change, so a repaint cannot cut the typing short.
+  const key = JSON.stringify([header.tierName, header.multiplier, header.progress.text, greeting]);
+  if (key === heroKey) return;
+  heroKey = key;
+  clearInterval(typing);
   const text = clear(hero.querySelector('.hero-text'));
   text.append(
     el('div', 'tier-name', header.tierName),
     el('div', 'tier-mult', `${header.multiplier.toFixed(2)}x`),
     el('div', 'tier-progress', header.progress.text),
   );
+  if (greeting) text.append(el('div', 'greeting', greeting));
+}
+
+/** Type the tier name out, letter by letter. Called when the app is opened. */
+export function typeTier(hero, name) {
+  clearInterval(typing);
+  const node = hero.querySelector('.tier-name');
+  if (still()) return;
+  let shown = 0;
+  const step = () => {
+    if (shown > name.length) {
+      clearInterval(typing);
+      node.textContent = name;
+      return;
+    }
+    node.replaceChildren(el('span', 'tier-typed', name.slice(0, shown)), el('span', 'tier-untyped', name.slice(shown)));
+    shown += 1;
+  };
+  step();
+  typing = setInterval(step, TYPE_MS);
 }
 
 /** `bare` is the Now tab: one line about time, and no numbers about points. */

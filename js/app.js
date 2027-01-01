@@ -25,7 +25,7 @@ import {
 } from './rollover.js';
 import { buzz, celebrate, collapse, flyPoints, pop } from './ui/feel.js';
 import { createFx } from './ui/fx.js';
-import { renderHeader, renderHero } from './ui/header.js';
+import { renderHeader, renderHero, typeTier } from './ui/header.js';
 import { renderNow, tickNow } from './ui/now.js';
 import { renderToday } from './ui/today.js';
 import { renderSchedule } from './ui/schedule.js';
@@ -36,6 +36,7 @@ import { renderHistory } from './ui/history.js';
 const els = {
   boot: document.getElementById('boot'),
   app: document.getElementById('app'),
+  scroll: document.getElementById('scroll'),
   hero: document.getElementById('hero'),
   header: document.getElementById('header'),
   tabs: document.getElementById('tabs'),
@@ -83,6 +84,7 @@ function toast(message, bad = false) {
 function closeSheet() {
   els.sheet.hidden = true;
   els.sheetBody.replaceChildren();
+  window.scrollTo(0, 0); // iOS leaves the page pushed up after the keyboard closes
 }
 
 /** Ask for a number (the weigh-in). Resolves to a value or null. */
@@ -267,7 +269,7 @@ function confirmReset(summary) {
 
 function paintHeader(view) {
   const heroTab = tab === 'now' || tab === 'today';
-  renderHero(els.hero, view.header, { small: !heroTab });
+  renderHero(els.hero, view.header, { small: !heroTab, greeting: tab === 'now' ? view.header.greeting : null });
   renderHeader(els.header, view.header, { bare: tab === 'now' });
   runningSince = view.nowCard.startedAt;
   fx.set(
@@ -295,6 +297,12 @@ async function refresh() {
   return view;
 }
 
+/** The app was just opened, or came back from the background. */
+async function greet() {
+  const view = await refresh();
+  typeTier(els.hero, view.header.tierName);
+}
+
 /**
  * Time moves on every tab — the transition line, the active block, the card —
  * so the view is re-evaluated every 30 seconds while visible. The elapsed clock
@@ -313,7 +321,7 @@ function selectTab(name) {
   // Browsing other days is a detour, not a destination: the tab always
   // reopens on today.
   if (name === 'schedule' && tab !== 'schedule') scheduleOffset = 0;
-  if (name !== tab) window.scrollTo(0, 0);
+  if (name !== tab) els.scroll.scrollTop = 0;
   openTabsExpanded = false;
   tab = name;
   for (const [key, node] of Object.entries(els.views)) node.hidden = key !== name;
@@ -562,7 +570,7 @@ async function boot() {
   // Reopening after the app was backgrounded settles any elapsed boundary —
   // and re-dates the Schedule tab, whose "now" moved while we were away.
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && !busy) refresh();
+    if (document.visibilityState === 'visible' && !busy) greet();
   });
   window.addEventListener('focus', () => { if (!busy) refresh(); });
   startClocks();
@@ -570,7 +578,7 @@ async function boot() {
   // Shown before the first paint, so the canvas has a size to draw into.
   els.boot.hidden = true;
   els.app.hidden = false;
-  await refresh();
+  await greet();
 
   // Registered last, so a service-worker problem can never block the app.
   if ('serviceWorker' in navigator) {

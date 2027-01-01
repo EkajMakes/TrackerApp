@@ -18,7 +18,12 @@
   --radius: 14px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --app-h: 100dvh;
 }
+
+/* Installed on an iPhone, dvh and `bottom: 0` come up short by about the height
+   of the status bar, and by a different amount per page. vh is the real screen. */
+@media (display-mode: standalone) { :root { --app-h: 100vh; } }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
@@ -34,6 +39,9 @@ html, body {
   overscroll-behavior-y: none;
 }
 
+#app { display: flex; flex-direction: column; height: var(--app-h); }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; }
+
 button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
 
 .boot { padding: 40vh 24px; text-align: center; color: var(--muted); }
@@ -42,7 +50,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 /* ---------- header: pinned on every tab ---------- */
 
 .header {
-  position: sticky; top: var(--safe-top); z-index: 20;
+  position: sticky; top: 0; z-index: 20;
   padding: 10px var(--pad);
   background: rgba(13, 17, 23, 0.94);
   backdrop-filter: blur(12px);
@@ -57,7 +65,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 
 /* ---------- layout ---------- */
 
-.main { padding: var(--pad); padding-bottom: calc(var(--tap) + var(--safe-bottom) + 40px); }
+.main { padding: var(--pad); padding-bottom: 40px; }
 .view { display: block; }
 h2.sec { margin: 22px 0 10px; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
 h2.sec:first-child { margin-top: 4px; }
@@ -124,20 +132,18 @@ h2.sec:first-child { margin-top: 4px; }
 /* ---------- tabs ---------- */
 
 .tabs {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+  flex: none; z-index: 30; touch-action: none;
   display: flex; padding-bottom: var(--safe-bottom);
-  background: rgba(13, 17, 23, 0.96); backdrop-filter: blur(12px);
+  background: var(--bg);
   border-top: 1px solid var(--line);
 }
 .tab { position: relative; flex: 1; min-height: var(--tap); padding: 6px 0 8px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   font-size: 11px; color: var(--dim); }
-.tab-i { font-size: 17px; line-height: 1; }
-.tab.is-active { color: var(--accent); }
 
 /* ---------- sheet + toast ---------- */
 
-.sheet { position: fixed; inset: 0; z-index: 40; display: flex; align-items: flex-end; }
+.sheet { position: fixed; inset: 0 0 auto; height: var(--app-h); z-index: 40; display: flex; align-items: flex-end; }
 .sheet-backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.6); }
 .sheet-panel { position: relative; width: 100%; padding: 20px var(--pad) calc(20px + var(--safe-bottom));
   background: var(--surface); border-radius: 20px 20px 0 0; border-top: 1px solid var(--line); }
@@ -148,8 +154,8 @@ h2.sec:first-child { margin-top: 4px; }
 .pool-opt { display: block; width: 100%; min-height: var(--tap); margin-bottom: 8px; padding: 0 14px;
   text-align: left; background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; font-size: 17px; }
 
-.toast { position: fixed; left: 50%; bottom: calc(var(--tap) + var(--safe-bottom) + 20px);
-  transform: translateX(-50%); z-index: 50; max-width: 90vw;
+.toast { position: fixed; left: 50%; top: calc(var(--app-h) - var(--tap) - var(--safe-bottom) - 20px);
+  transform: translate(-50%, -100%); z-index: 50; max-width: 90vw;
   padding: 12px 18px; border-radius: 999px; background: var(--surface-2);
   border: 1px solid var(--line); font-size: 15px; }
 .toast.bad { border-color: rgba(240, 85, 63, 0.5); color: #f6b9ad; }

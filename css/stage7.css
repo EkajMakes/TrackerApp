@@ -2,8 +2,7 @@
    moment of finishing something. Loaded last. */
 
 .safe-top {
-  position: sticky; top: 0; z-index: 25;
-  height: var(--safe-top); background: var(--bg);
+  flex: none; height: var(--safe-top);
 }
 
 /* ---------- the tier: the largest thing on the screen ---------- */
@@ -28,12 +27,22 @@
 .tier-mult { margin-top: 6px; font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .tier-progress { margin-top: 2px; font-size: 14px; font-weight: 600; color: #d5dbe3; }
 
+/* What is still to be typed keeps its space, so nothing below it moves. */
+.tier-untyped { visibility: hidden; }
+.tier-typed { box-shadow: 0.07em 0 0 currentColor; }
+
+.greeting {
+  margin-top: 10px; font-size: 17px; font-weight: 600; color: #ffd6f5;
+  text-shadow: 0 0 4px #ff4fd0, 0 0 12px #ff4fd0, 0 0 26px rgba(255, 79, 208, 0.65);
+}
+
 /* Cold is genuinely inert: nothing to admire. */
 .hero[data-fx="none"] .hero-text { color: var(--muted); text-shadow: none; }
 .hero[data-fx="none"] .tier-name { color: var(--dim); }
 .hero[data-fx="none"] .tier-progress { color: var(--muted); }
 
-.hero.is-small { min-height: 0; padding: 12px var(--pad) 2px; }
+/* The generous top is for iOS, which blurs whatever sits just under the clock. */
+.hero.is-small { min-height: 0; padding: 34px var(--pad) 2px; }
 .hero.is-small .hero-fx { display: none; }
 .hero.is-small .hero-text { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; text-shadow: none; }
 .hero.is-small .tier-name { font-size: 24px; letter-spacing: -0.02em; }
@@ -154,7 +163,28 @@
 
 /* ---------- six tabs ---------- */
 
-.tab { font-size: 10px; white-space: nowrap; }
+/* Neon tubes: every tab is lit in its own colour, the open one at full power. */
+.tab {
+  --neon: #35d6ff;
+  font-size: 10px; white-space: nowrap;
+  color: color-mix(in srgb, var(--neon) 72%, #10151d);
+  text-shadow: 0 0 6px color-mix(in srgb, var(--neon) 35%, transparent);
+}
+.tab[data-tab="today"]    { --neon: #3dff9a; }
+.tab[data-tab="schedule"] { --neon: #ffc53d; }
+.tab[data-tab="info"]     { --neon: #ff4fd0; }
+.tab[data-tab="history"]  { --neon: #a985ff; }
+.tab[data-tab="open"]     { --neon: #ff7a4d; }
+.tab-i {
+  display: block; width: 23px; height: 23px;
+  fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round;
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--neon) 45%, transparent));
+}
+.tab.is-active {
+  color: color-mix(in srgb, var(--neon) 62%, #fff);
+  text-shadow: 0 0 5px var(--neon), 0 0 14px var(--neon);
+}
+.tab.is-active .tab-i { filter: drop-shadow(0 0 3px var(--neon)) drop-shadow(0 0 9px var(--neon)); }
 
 button:focus-visible, input:focus-visible { outline: 2px solid #b79be0; outline-offset: 2px; }
 
@@ -164,4 +194,4 @@ button:focus-visible, input:focus-visible { outline: 2px solid #b79be0; outline-
 }
 
 /* A message about what is in the sheet must not sit on its Save button. */
-.sheet:not([hidden]) ~ .toast { bottom: auto; top: calc(var(--safe-top) + 16px); }
+.sheet:not([hidden]) ~ .toast { top: calc(var(--safe-top) + 16px); transform: translateX(-50%); }

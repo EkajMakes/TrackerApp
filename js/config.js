@@ -89,6 +89,8 @@ export function validateConfig(raw) {
     fail('resetsAllowed must be null (unlimited) or an integer >= 0');
   }
 
+  if (raw.greeting !== undefined && typeof raw.greeting !== 'string') fail('greeting must be text');
+
   const custom = raw.customTasks;
   if (!isPositiveInt(custom?.minPoints) || !isPositiveInt(custom?.maxPoints)
     || custom.minPoints > custom.maxPoints) {

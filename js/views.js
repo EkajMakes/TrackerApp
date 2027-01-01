@@ -99,6 +99,7 @@ export function headerView(world, nowMs, cfg, schedule = null) {
     balance: world.state.balance,
     negative: world.state.balance < 0,
     streak,
+    greeting: cfg.greeting ?? null,
     // The tier CURRENTLY being applied — never the one being worked toward.
     tierName: tier.name,
     tierColor: tier.color ?? null,

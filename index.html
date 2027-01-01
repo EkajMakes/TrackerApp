@@ -21,8 +21,11 @@
 <div id="boot" class="boot">Loading…</div>
 
 <div id="app" hidden>
-  <!-- Keeps scrolled content out from under the iPhone status bar. -->
+  <!-- Keeps content out from under the iPhone status bar. -->
   <div class="safe-top"></div>
+
+  <!-- The only thing that scrolls. The page itself never does, so the bars cannot move. -->
+  <div id="scroll" class="scroll">
 
   <!-- The tier. These nodes persist across repaints so the canvas can too. -->
   <section id="hero" class="hero">
@@ -41,14 +44,15 @@
     <section id="view-history"  class="view" hidden></section>
     <section id="view-open"     class="view" hidden></section>
   </main>
+  </div>
 
   <nav id="tabs" class="tabs">
-    <button class="tab is-active" data-tab="now"      type="button"><span class="tab-i">▶</span>Now</button>
-    <button class="tab"           data-tab="today"    type="button"><span class="tab-i">✓</span>Today</button>
-    <button class="tab"           data-tab="schedule" type="button"><span class="tab-i">◷</span>Schedule</button>
-    <button class="tab"           data-tab="info"     type="button"><span class="tab-i">❝</span>Info</button>
-    <button class="tab"           data-tab="history"  type="button"><span class="tab-i">▤</span>History</button>
-    <button class="tab"           data-tab="open"     type="button"><span class="tab-i">◌</span>Open Tabs</button>
+    <button class="tab is-active" data-tab="now" type="button"><svg class="tab-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>Now</button>
+    <button class="tab" data-tab="today" type="button"><svg class="tab-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.5l5 5 10-11"/></svg>Today</button>
+    <button class="tab" data-tab="schedule" type="button"><svg class="tab-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg>Schedule</button>
+    <button class="tab" data-tab="info" type="button"><svg class="tab-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 7H5v5.5h5V7zm0 5.5c0 2.5-1.5 4-4 4.5M19 7h-5v5.5h5V7zm0 5.5c0 2.5-1.5 4-4 4.5"/></svg>Info</button>
+    <button class="tab" data-tab="history" type="button"><svg class="tab-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V4M19 20v-10"/></svg>History</button>
+    <button class="tab" data-tab="open" type="button"><svg class="tab-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="12" height="12" rx="2.5"/><path d="M8 4h9.5a2.5 2.5 0 0 1 2.5 2.5V16"/></svg>Open Tabs</button>
   </nav>
 </div>
 

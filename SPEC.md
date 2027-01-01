@@ -954,7 +954,13 @@ thumb-reachable bottom tab bar, always opening on Now. Now and Today lead with t
 screen and the main motivational surface: name, current multiplier, and the ladder line
 ("1 more day to Blaze", or "Day 12 · 1.60x · +0.02 tomorrow" on the open-ended rung). Each
 rung is tinted from its config colour and escalates in intensity — Cold is flat and unlit,
-Conflagration is a full fire. Other tabs show the tier small.
+Conflagration is a full fire. Other tabs show the tier small. Each time the app is opened or comes
+back from the background the tier name types itself out (not under reduced motion), and on Now
+`config.greeting` sits beneath it in neon; leave the key out for no greeting.
+
+The page itself never scrolls: `#app` is exactly one screen tall, `.scroll` is the only scroller,
+and the tab bar is its last row rather than `position: fixed`. An installed iPhone app reports a
+viewport that is too short by a different amount per page, which moved a fixed bar about.
 
 Pinned beneath it (except on Now, which shows no points) sit the **points** (never "balance"), today's pending bonus — `+29 pending` once an
 anchor has landed, `+29 locked` before one has (§6.5) — the streak, available skips, grace days, and the

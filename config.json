@@ -1,6 +1,8 @@
 {
   "_comment": "Habit tracker, post-graduation. Points are a score, not currency. No floor — deficits accumulate and stay visible. Penalty = round(points * penaltyRatio).",
 
+  "greeting": "Hello Jake, welcome back!",
+
   "dayBoundary": { "hour": 2, "timezone": "America/Chicago" },
   "weekStart": "monday",
 
